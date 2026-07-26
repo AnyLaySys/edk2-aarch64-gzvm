@@ -121,7 +121,7 @@ SMBIOS_TABLE_TYPE1 mSysInfoType1 = {
     6, // Family String
 };
 
-CHAR8 mSysInfoManufName[128]                 = "Qualcomm";
+CHAR8 mSysInfoManufName[128]                 = "MediaTek";
 CHAR8 mSysInfoProductName[128]               = "GZVM Virtual Machine";
 CHAR8 mSysInfoVersionName[128]               = "0.1.0";
 CHAR8 mSysInfoSerial[sizeof(UINT64) * 2 + 1] = "Serial Not Set";
@@ -245,7 +245,7 @@ SMBIOS_TABLE_TYPE4 mProcessorInfoType4 = {
 };
 
 CHAR8 *mProcessorInfoType4Strings[] = {
-    "BUILTIN", "Qualcomm", "GZVM vCPU", NULL
+    "BUILTIN", "MediaTek", "GZVM vCPU", NULL
 };
 
 /***********************************************************************
