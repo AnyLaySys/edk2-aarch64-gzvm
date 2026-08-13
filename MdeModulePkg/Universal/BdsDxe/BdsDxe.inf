@@ -54,8 +54,6 @@
   PlatformBootManagerLib
   PcdLib
   PrintLib
-  HobLib
-  FdtLib
 
 [Guids]
   gEfiGlobalVariableGuid                        ## SOMETIMES_PRODUCES ## Variable:L"BootNext" (The number of next boot option)
@@ -76,7 +74,6 @@
   gConnectConInEventGuid                        ## SOMETIMES_CONSUMES ## Event
   gEdkiiStatusCodeDataTypeVariableGuid          ## SOMETIMES_CONSUMES ## GUID
   gEfiEventReadyToBootGuid                      ## CONSUMES           ## Event
-  gFdtHobGuid
 
 [Protocols]
   gEfiBdsArchProtocolGuid                       ## PRODUCES

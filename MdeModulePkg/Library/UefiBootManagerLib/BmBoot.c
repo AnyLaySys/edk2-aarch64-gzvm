@@ -14,12 +14,6 @@ EFI_RAM_DISK_PROTOCOL  *mRamDisk = NULL;
 
 EFI_BOOT_MANAGER_REFRESH_LEGACY_BOOT_OPTION  mBmRefreshLegacyBootOption = NULL;
 EFI_BOOT_MANAGER_LEGACY_BOOT                 mBmLegacyBoot              = NULL;
-STATIC CONST CHAR16                          *mBmFallbackBootFileNames[] = {
-  EFI_REMOVABLE_MEDIA_FILE_NAME,
-  L"\\EFI\\BOOT\\GRUBAA64.EFI",
-  L"\\EFI\\MANJARO\\GRUBAA64.EFI",
-  L"\\EFI\\GRUB\\GRUBAA64.EFI"
-};
 
 ///
 /// This GUID is used for an EFI Variable that stores the front device pathes
@@ -1063,35 +1057,6 @@ BmExpandPartitionDevicePath (
   return FullPath;
 }
 
-STATIC
-EFI_DEVICE_PATH_PROTOCOL *
-BmGetNextBootFilePath (
-  IN     EFI_HANDLE                Handle,
-  IN     EFI_DEVICE_PATH_PROTOCOL  *FullPath,
-  IN OUT BOOLEAN                   *GetNext
-  )
-{
-  EFI_DEVICE_PATH_PROTOCOL  *NextFullPath;
-  UINTN                     FileNameIndex;
-
-  for (FileNameIndex = 0; FileNameIndex < ARRAY_SIZE (mBmFallbackBootFileNames); FileNameIndex++) {
-    NextFullPath = FileDevicePath (Handle, mBmFallbackBootFileNames[FileNameIndex]);
-    if (*GetNext) {
-      return NextFullPath;
-    }
-
-    if ((GetDevicePathSize (NextFullPath) == GetDevicePathSize (FullPath)) &&
-        (CompareMem (NextFullPath, FullPath, GetDevicePathSize (NextFullPath)) == 0))
-    {
-      *GetNext = TRUE;
-    }
-
-    FreePool (NextFullPath);
-  }
-
-  return NULL;
-}
-
 /**
   Expand the media device path which points to a BlockIo or SimpleFileSystem instance
   by appending EFI_REMOVABLE_MEDIA_FILE_NAME.
@@ -1131,7 +1096,16 @@ BmExpandMediaDevicePath (
   if (!EFI_ERROR (Status)) {
     ASSERT (IsDevicePathEnd (TempDevicePath));
 
-    return BmGetNextBootFilePath (Handle, FullPath, &GetNext);
+    NextFullPath = FileDevicePath (Handle, EFI_REMOVABLE_MEDIA_FILE_NAME);
+    //
+    // For device path pointing to simple file system, it only expands to one full path.
+    //
+    if (GetNext) {
+      return NextFullPath;
+    } else {
+      FreePool (NextFullPath);
+      return NULL;
+    }
   }
 
   Status = gBS->LocateDevicePath (&gEfiBlockIoProtocolGuid, &TempDevicePath, &Handle);
@@ -1191,9 +1165,13 @@ BmExpandMediaDevicePath (
     // Check whether the device path of boot option is part of the SimpleFileSystem handle's device path
     //
     if ((Size <= TempSize) && (CompareMem (TempDevicePath, DevicePath, Size) == 0)) {
-      NextFullPath = BmGetNextBootFilePath (SimpleFileSystemHandles[Index], FullPath, &GetNext);
-      if (NextFullPath != NULL) {
+      NextFullPath = FileDevicePath (SimpleFileSystemHandles[Index], EFI_REMOVABLE_MEDIA_FILE_NAME);
+      if (GetNext) {
         break;
+      } else {
+        GetNext = (BOOLEAN)(CompareMem (NextFullPath, FullPath, GetDevicePathSize (NextFullPath)) == 0);
+        FreePool (NextFullPath);
+        NextFullPath = NULL;
       }
     }
   }

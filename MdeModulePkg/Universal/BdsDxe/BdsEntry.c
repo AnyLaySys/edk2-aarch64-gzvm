@@ -51,12 +51,6 @@ CHAR16  *mBdsLoadOptionName[] = {
   L"PlatformRecovery"
 };
 
-STATIC CHAR16  mGzvmExtlinuxCommandLine[] =
-  L"initrd=\\initramfs-linux.img root=PARTUUID=d17455d7-ee76-4831-83c8-5bbe6e8eb5bc rw rootwait audit=0 acpi=force console=ttyAMA0,115200 earlycon=pl011,0x09000000 earlyprintk=serial,pl011,0x09000000 keep_bootcon ignore_loglevel loglevel=8 efi=debug";
-
-STATIC CONST CHAR8  mGzvmExtlinuxAsciiCommandLine[] =
-  "initrd=\\initramfs-linux.img root=PARTUUID=d17455d7-ee76-4831-83c8-5bbe6e8eb5bc rw rootwait audit=0 acpi=force console=ttyAMA0,115200 earlycon=pl011,0x09000000 earlyprintk=serial,pl011,0x09000000 keep_bootcon ignore_loglevel loglevel=8 efi=debug";
-
 /**
   Event to Connect ConIn.
 
@@ -337,103 +331,6 @@ BdsWait (
   }
 
   DEBUG ((DEBUG_INFO, "[Bds]Exit the waiting!\n"));
-}
-
-STATIC
-VOID
-BdsPatchGzvmDeviceTree (
-  VOID
-  )
-{
-  EFI_HOB_GUID_TYPE  *Hob;
-  VOID               *Dtb;
-  INT32              Node;
-
-  Hob = GetFirstGuidHob (&gFdtHobGuid);
-  if (Hob == NULL) {
-    return;
-  }
-
-  Dtb = (VOID *)(UINTN)*(UINT64 *)GET_GUID_HOB_DATA (Hob);
-  if ((Dtb == NULL) || (FdtCheckHeader (Dtb) != 0)) {
-    return;
-  }
-
-  Node = FdtPathOffset (Dtb, "/chosen");
-  if (Node < 0) {
-    Node = FdtAddSubnode (Dtb, 0, "chosen");
-  }
-
-  if (Node < 0) {
-    return;
-  }
-
-  FdtSetProp (Dtb, Node, "bootargs", mGzvmExtlinuxAsciiCommandLine, sizeof (mGzvmExtlinuxAsciiCommandLine));
-  FdtSetProp (Dtb, Node, "stdout-path", "/pl011@9000000", sizeof ("/pl011@9000000"));
-}
-
-STATIC
-BOOLEAN
-BdsBootExtlinuxImage (
-  VOID
-  )
-{
-  EFI_STATUS                    Status;
-  EFI_HANDLE                    *Handles;
-  UINTN                         HandleCount;
-  UINTN                         Index;
-  EFI_DEVICE_PATH_PROTOCOL      *FilePath;
-  EFI_BOOT_MANAGER_LOAD_OPTION  BootOption;
-  BOOLEAN                       BootSuccess;
-
-  BootSuccess = FALSE;
-  Handles     = NULL;
-  BdsPatchGzvmDeviceTree ();
-  Status      = gBS->LocateHandleBuffer (
-                       ByProtocol,
-                       &gEfiSimpleFileSystemProtocolGuid,
-                       NULL,
-                       &HandleCount,
-                       &Handles
-                       );
-  if (EFI_ERROR (Status)) {
-    return FALSE;
-  }
-
-  for (Index = 0; Index < HandleCount; Index++) {
-    FilePath = FileDevicePath (Handles[Index], L"\\Image");
-    if (FilePath == NULL) {
-      continue;
-    }
-
-    Status = EfiBootManagerInitializeLoadOption (
-               &BootOption,
-               LoadOptionNumberUnassigned,
-               LoadOptionTypeBoot,
-               LOAD_OPTION_ACTIVE,
-               L"Manjaro ARM Linux",
-               FilePath,
-               (UINT8 *)mGzvmExtlinuxCommandLine,
-               sizeof (mGzvmExtlinuxCommandLine)
-               );
-    FreePool (FilePath);
-    if (EFI_ERROR (Status)) {
-      continue;
-    }
-
-    EfiBootManagerBoot (&BootOption);
-    BootSuccess = (BOOLEAN)(BootOption.Status == EFI_SUCCESS);
-    EfiBootManagerFreeLoadOption (&BootOption);
-    if (BootSuccess) {
-      break;
-    }
-  }
-
-  if (Handles != NULL) {
-    FreePool (Handles);
-  }
-
-  return BootSuccess;
 }
 
 /**
@@ -1187,10 +1084,10 @@ BdsEntry (
       // Retry to boot if any of the boot succeeds.
       // If infinite retries is enabled, always retry. This allows a continuous loop over all boot options.
       //
-      BootSuccess = BdsBootExtlinuxImage ();
+      BootSuccess = FALSE;
       LoadOptions = EfiBootManagerGetLoadOptions (&LoadOptionCount, LoadOptionTypeBoot);
       if (LoadOptions != NULL) {
-        BootSuccess = (BOOLEAN)(BootBootOptions (LoadOptions, LoadOptionCount, (BootManagerMenuStatus != EFI_NOT_FOUND) ? &BootManagerMenu : NULL) || BootSuccess);
+        BootSuccess = BootBootOptions (LoadOptions, LoadOptionCount, (BootManagerMenuStatus != EFI_NOT_FOUND) ? &BootManagerMenu : NULL);
         EfiBootManagerFreeLoadOptions (LoadOptions, LoadOptionCount);
       }
     } while (BootSuccess || PcdGetBool (PcdSupportInfiniteBootRetries));

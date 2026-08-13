@@ -24,12 +24,9 @@
   ArmPkg/ArmPkg.dec
   ArmPlatformPkg/ArmPlatformPkg.dec
   UefiCpuPkg/UefiCpuPkg.dec
-  OvmfPkg/OvmfPkg.dec
 
 [LibraryClasses]
-  BaseMemoryLib
   DebugLib
-  FdtLib
   HobLib
   ArmMmuLib
   ArmPlatformLib
@@ -43,9 +40,6 @@
 [FixedPcd]
   gArmTokenSpaceGuid.PcdFdBaseAddress
   gArmTokenSpaceGuid.PcdFdSize
-
-[Pcd]
-  gUefiOvmfPkgTokenSpaceGuid.PcdDeviceTreeInitialBaseAddress
 
   gArmPlatformTokenSpaceGuid.PcdSystemMemoryUefiRegionSize
 

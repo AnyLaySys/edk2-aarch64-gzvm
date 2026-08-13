@@ -85,62 +85,9 @@ QemuVirtMemInfoPeiLibConstructor (
   }
 
   //
-  // Make sure the start of DRAM matches our expectation
-  // Note: GZVM uses a patchable PcdSystemMemoryBase (set to 0 in DSC,
-  // updated at runtime by FindMemnode).  Read the *current* value
-  // instead of the build-time constant.
+  // Make sure the start of DRAM matches our expectation.
   //
   ASSERT (PcdGet64 (PcdSystemMemoryBase) == NewBase);
-
-  //
-  // GZVM: subtract the shared swiotlb/restricted-dma-pool region
-  // from the reported memory size.  This GUID HOB is used by:
-  //   - MemoryPeim to create resource descriptor HOBs
-  //   - QemuVirtMemInfoLib to set up the EDK2 MMU virtual memory table
-  //
-  // The shared DMA pool must NOT be in EDK2's MMU mapping because it may
-  // not be accessible at stage-2 during early firmware boot (accessing it
-  // causes SIGBUS on the host).  However, it DOES need to appear in the
-  // EFI memory map so the Linux kernel creates page table entries for it.
-  // MemoryPeim handles this by creating a separate untested resource HOB.
-  //
-  {
-    UINT64       SwiotlbSize;
-    INT32        RsvNode;
-    INT32        RsvPrev;
-    CONST CHAR8  *Compat;
-    INT32        CompatLen;
-    CONST UINT64 *DmaReg;
-    INT32        DmaRegLen;
-
-    SwiotlbSize = 0;
-
-    for (RsvPrev = 0; ; RsvPrev = RsvNode) {
-      RsvNode = FdtNextNode (DeviceTreeBase, RsvPrev, NULL);
-      if (RsvNode < 0) {
-        break;
-      }
-
-      Compat = FdtGetProp (DeviceTreeBase, RsvNode, "compatible", &CompatLen);
-      if ((Compat != NULL) && (AsciiStrCmp (Compat, "restricted-dma-pool") == 0)) {
-        DmaReg = FdtGetProp (DeviceTreeBase, RsvNode, "reg", &DmaRegLen);
-        if ((DmaReg != NULL) && (DmaRegLen >= (INT32)(2 * sizeof (UINT64)))) {
-          SwiotlbSize = Fdt64ToCpu (ReadUnaligned64 (DmaReg + 1));
-        }
-
-        break;
-      }
-    }
-
-    if ((SwiotlbSize > 0) && (NewSize > SwiotlbSize)) {
-      DEBUG ((
-        DEBUG_INFO,
-        "%a: GZVM: excluding 0x%lx shared DMA from EDK2 allocator (0x%lx -> 0x%lx)\n",
-        __func__, SwiotlbSize, NewSize, NewSize - SwiotlbSize
-        ));
-      NewSize -= SwiotlbSize;
-    }
-  }
 
   Hob = BuildGuidDataHob (
           &gArmVirtSystemMemorySizeGuid,
@@ -150,14 +97,13 @@ QemuVirtMemInfoPeiLibConstructor (
   ASSERT (Hob != NULL);
 
   //
-  // We need to make sure that the machine we are running on has at least
-  // 128 MB of memory configured.
-  //
-  // Note: The FD/DRAM non-overlap assertion is removed for GZVM support.
-  // Under GZVM, firmware runs from RAM (PcdFdBaseAddress ==
-  // PcdSystemMemoryBase), so the FD intentionally overlaps system memory.
-  //
+  // Require at least 128 MB and ensure the fixed boot ROM is outside DRAM.
   ASSERT (NewSize >= SIZE_128MB);
+  ASSERT (
+    (((UINT64)PcdGet64 (PcdFdBaseAddress) +
+      (UINT64)PcdGet32 (PcdFdSize)) <= NewBase) ||
+    ((UINT64)PcdGet64 (PcdFdBaseAddress) >= (NewBase + NewSize))
+    );
 
   return RETURN_SUCCESS;
 }

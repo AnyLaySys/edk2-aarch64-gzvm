@@ -155,7 +155,6 @@ READ_LOCK_STATUS   = TRUE
   INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
   !include DynamicTablesPkg/DynamicTables.fdf.inc
   INF ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf
-  INF ArmVirtPkg/GzvmRestrictedDmaPoolAcpiDxe/GzvmRestrictedDmaPoolAcpiDxe.inf
   INF MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
   #
   # NOTE: OvmfPkg/AcpiPlatformDxe removed — it loads QEMU fw_cfg ACPI tables
@@ -167,11 +166,6 @@ READ_LOCK_STATUS   = TRUE
   # SMBIOS — static platform tables for GZVM.
   #
   INF ArmVirtPkg/SmbiosPlatformDxe/SmbiosPlatformDxe.inf
-
-  #
-  # GZVM: IoMmu for PCI DMA bounce buffers through shared memory
-  #
-  INF ArmVirtPkg/GzvmIoMmuDxe/GzvmIoMmuDxe.inf
 
   #
   # PCI support

@@ -22,16 +22,14 @@
 
 [Defines]
 !if $(FD_SIZE_IN_MB) == 2
-  # FD = 2MB; DTB header = 0x100000 (1 MB); FVMAIN_COMPACT = 0x200000 - 0x100000
-  DEFINE FVMAIN_COMPACT_SIZE  = 0x100000
+  DEFINE FVMAIN_COMPACT_SIZE  = 0x1ff000
 !endif
 !if $(FD_SIZE_IN_MB) == 3
-  # FD = 3MB; DTB header = 0x100000 (1 MB); FVMAIN_COMPACT = 0x300000 - 0x100000
-  DEFINE FVMAIN_COMPACT_SIZE  = 0x200000
+  DEFINE FVMAIN_COMPACT_SIZE  = 0x2ff000
 !endif
 
 [FD.edk2-aarch64-gzvm]
-BaseAddress   = 0x80000000|gArmTokenSpaceGuid.PcdFdBaseAddress  # GZVM loads firmware at 0x80000000
+BaseAddress   = 0x00000000|gArmTokenSpaceGuid.PcdFdBaseAddress
 Size          = $(FD_SIZE)|gArmTokenSpaceGuid.PcdFdSize         # The size in bytes of the FLASH Device
 ErasePolarity = 1
 
@@ -56,31 +54,15 @@ NumBlocks     = $(FD_NUM_BLOCKS)
 ################################################################################
 
 #
-# Implement the Linux kernel header layout so that the loader will identify
-# it as something bootable, and execute it with a FDT pointer in x0 or r2.
-# This area will be reused to store a copy of the FDT so reserve 1 MB for it.
-# QEMU GZVM generates DTBs up to 1 MB for complex VM configurations.
+# UEFI has trouble dealing with FVs that reside at physical address 0x0.
+# Put a hardcoded jump to 0x1000 at offset 0 and place the real FV there.
 #
-0x00000000|0x00100000
+0x00000000|0x00001000
 DATA = {
-  0x01, 0x00, 0x00, 0x10,                         # code0: adr x1, .
-  0xFF, 0xFF, 0x03, 0x14,                         # code1: b 0x100000
-  0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, # text_offset: 512 KB
-!if $(FD_SIZE_IN_MB) == 2
-  0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, # image_size: 2 MB
-!endif
-!if $(FD_SIZE_IN_MB) == 3
-  0x00, 0x00, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, # image_size: 3 MB
-!endif
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # flags
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res2
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res3
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res4
-  0x41, 0x52, 0x4d, 0x64,                         # magic: "ARM\x64"
-  0x00, 0x00, 0x00, 0x00                          # res5
+  0x00, 0x04, 0x00, 0x14   # 'b 0x1000' in AArch64 ASM
 }
 
-0x00100000|$(FVMAIN_COMPACT_SIZE)
+0x00001000|$(FVMAIN_COMPACT_SIZE)
 gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
 FV = FVMAIN_COMPACT
 
@@ -117,7 +99,7 @@ READ_STATUS        = TRUE
 READ_LOCK_CAP      = TRUE
 READ_LOCK_STATUS   = TRUE
 
-  INF RuleOverride = SELF_RELOC ArmVirtPkg/PrePi/ArmVirtPrePiUniCoreRelocatable.inf
+  INF ArmVirtPkg/PrePi/ArmVirtPrePiUniCoreRelocatable.inf
 
   FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
     SECTION GUIDED EE4E5898-3914-4259-9D6E-DC7BD79403CF PROCESSING_REQUIRED = TRUE {

@@ -120,12 +120,6 @@
 [BuildOptions]
 !include NetworkPkg/NetworkBuildOptions.dsc.inc
 
-  #
-  # We need to avoid jump tables in SEC modules, so that the PE/COFF
-  # self-relocation code itself is guaranteed to be position independent.
-  #
-  GCC:*_*_*_CC_FLAGS = -fno-jump-tables
-
 ################################################################################
 #
 # Pcd Section - list of all EDK II PCD Entries defined by this Platform
@@ -149,7 +143,7 @@
 !endif
 
 [PcdsFixedAtBuild.common]
-  gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFdBaseAddress|0x80000000
+  gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFdBaseAddress|0x00000000
   gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFirmwareFdSize|$(FD_SIZE)
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x4000
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
@@ -223,24 +217,22 @@
   # not (and cannot) support the TPM2 driver stack
   gEfiSecurityPkgTokenSpaceGuid.PcdTpmBaseAddress|0x0
 
-  #
-  # This will be overridden in the code
-  #
-  gArmTokenSpaceGuid.PcdSystemMemoryBase|0x0
+  # GZVM's virt machine always starts DRAM at 0x80000000. The size is
+  # discovered from the DTB before permanent memory is initialized.
+  gArmTokenSpaceGuid.PcdSystemMemoryBase|0x80000000
   gArmTokenSpaceGuid.PcdSystemMemorySize|0x0
 
   #
   # Define a default initial address for the device tree.
   # Ignored if x0 != 0 at entry.
   #
-  gUefiOvmfPkgTokenSpaceGuid.PcdDeviceTreeInitialBaseAddress|0x80400000
+  gUefiOvmfPkgTokenSpaceGuid.PcdDeviceTreeInitialBaseAddress|0x80000000
 
   gArmTokenSpaceGuid.PcdFdBaseAddress|0x0
-  gArmTokenSpaceGuid.PcdFvBaseAddress|0x0
+  gArmTokenSpaceGuid.PcdFvBaseAddress|0x1000
 
 [PcdsDynamicDefault.common]
-  # Force DTB mode so FDT is installed in EFI config table.
-  # Linux needs the DTB for restricted-dma-pool (GZVM DMA isolation).
+  # Force DTB mode so FDT is installed in the EFI configuration table.
   gUefiOvmfPkgTokenSpaceGuid.PcdForceNoAcpi|TRUE
 
   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut|3
@@ -517,12 +509,6 @@
       HwInfoParserLib|DynamicTablesPkg/Library/FdtHwInfoParserLib/FdtHwInfoParserLib.inf
       DynamicPlatRepoLib|DynamicTablesPkg/Library/Common/DynamicPlatRepoLib/DynamicPlatRepoLib.inf
   }
-
-  # GZVM IOMMU DMA bounce buffer driver
-  ArmVirtPkg/GzvmIoMmuDxe/GzvmIoMmuDxe.inf
-
-  # GZVM restricted DMA pool ACPI SSDT
-  ArmVirtPkg/GzvmRestrictedDmaPoolAcpiDxe/GzvmRestrictedDmaPoolAcpiDxe.inf
 
   OvmfPkg/AcpiPlatformDxe/AcpiPlatformDxe.inf {
     <LibraryClasses>

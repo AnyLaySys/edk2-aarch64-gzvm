@@ -2,37 +2,30 @@
 
 **Status:** Accepted  
 **Date:** 2026-06-15  
-**Context:** GZVM is a Type-1 hypervisor on AArch64. Protected VMs have guest RAM
-inaccessible to the host. DMA requires a shared bounce buffer pool.
+**Context:** GZVM is a Type-1 hypervisor on AArch64.
 
 ## Decision
 
-1. **PrePi (SEC phase)** runs from RAM (not flash). Firmware is loaded by the
-   GZVM loader at 0x80000000. An arm64 Linux boot protocol header in the FDF
-   allows the loader to identify and boot the image.
+1. **PrePi (SEC phase)** executes in place from a fixed boot ROM at address
+   0x0. The firmware volume begins at 0x1000, matching the standard QEMU ARM
+   virt firmware layout without requiring a writable pflash device.
 
-2. **Shared DMA pool** is discovered from the DTB's `reserved-memory` node with
-   compatible `"restricted-dma-pool"`. The pool is excluded from EDK2's general
-   memory allocator and managed solely by the bitmap allocator in
-   `GzvmIoMmuDxe` via `EDKII_IOMMU_PROTOCOL`.
-
-3. **DTB is the source of truth** for system topology (memory, GIC, timer, UART,
+2. **DTB is the source of truth** for system topology (memory, GIC, timer, UART,
    PCI, etc.). ACPI is disabled (PcdForceNoAcpi=TRUE) but DynamicTablesPkg can
    still generate tables for Windows use cases.
 
-4. **Firmware image is relocatable** — the arm64 boot protocol passes the DTB
-   in x0 and the image base in x1. The PrePi entry point performs PE/COFF
-   self-relocation and patches PcdFdBaseAddress/PcdFvBaseAddress accordingly.
+3. **The DTB is placed at the start of DRAM** (0x80000000) and passed in x0.
+   PrePi discovers the configured RAM size from it before initializing
+   permanent memory. No firmware self-relocation or image-base register is
+   required.
 
-5. **No SMM/SPM** — GZVM uses a simpler trap-and-emulate model. Variable
+4. **No SMM/SPM** — GZVM uses a simpler trap-and-emulate model. Variable
    storage is in-RAM (EmuVariableFvb) or optionally via uefi-vars-sysbus
    for persistent storage with QEMU_PV_VARS.
 
 ## Consequences
 
-- DTB parsing is replicated across PrePi (FindMemnode), PEI constructor
-  (QemuVirtMemInfoPeiLibConstructor), DXE MMU setup (QemuVirtMemInfoLib),
-  and GzvmIoMmuDxe entry point — this is intentional to avoid cross-phase
-  dependencies but requires careful maintenance to keep parsers in sync.
-- FD image overlaps with DRAM (PcdFdBaseAddress == PcdSystemMemoryBase),
-  which is unusual for EDK2. ASSERTs for non-overlap have been removed.
+- System RAM discovery from DTB is performed by PrePi (FindMemnode) and the
+  PEI constructor (QemuVirtMemInfoPeiLibConstructor).
+- The FD and DRAM no longer overlap, so the normal EDK2 non-overlap invariant
+  applies again.

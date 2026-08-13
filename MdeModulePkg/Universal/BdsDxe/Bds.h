@@ -14,12 +14,10 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Guid/ConnectConInEvent.h>
 #include <Guid/StatusCodeDataTypeVariable.h>
 #include <Guid/EventGroup.h>
-#include <Guid/FdtHob.h>
 
 #include <Protocol/Bds.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/DeferredImageLoad.h>
-#include <Protocol/SimpleFileSystem.h>
 
 #include <Library/UefiDriverEntryPoint.h>
 #include <Library/DebugLib.h>
@@ -34,8 +32,6 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Library/PerformanceLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/PrintLib.h>
-#include <Library/HobLib.h>
-#include <Library/FdtLib.h>
 
 #include <Library/UefiBootManagerLib.h>
 #include <Library/PlatformBootManagerLib.h>
