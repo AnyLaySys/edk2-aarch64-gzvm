@@ -21,6 +21,7 @@
   # crosvm can load it as a KERNEL (positional argument) instead of --bios.
   #
   DEFINE CROSVM_FIRMWARE         = FALSE
+  DEFINE GZVM_LPI                = FALSE
   DEFINE GZVM_SECONDARY          = FALSE
   DEFINE GZVM_RTC_MINUTES        = 0
 !if $(CROSVM_FIRMWARE) == TRUE
@@ -136,6 +137,9 @@
   UefiScsiLib|MdePkg/Library/UefiScsiLib/UefiScsiLib.inf
 
 [BuildOptions]
+!if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_LPI) == TRUE
+  GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_CROSVM_LPI
+!endif
 !include NetworkPkg/NetworkBuildOptions.dsc.inc
 
 ################################################################################

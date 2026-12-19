@@ -260,6 +260,26 @@ CreateTopologyFromIntC (
       break;
     }
 
+#ifdef GZVM_CROSVM_LPI
+    // V8 standby encoding. Only for flat Arm topology. Hierarchical CPUs
+    // already get their idle states from the processor hierarchy tokens.
+    {
+      AML_OBJECT_NODE_HANDLE                Lpi;
+      EFI_ACPI_6_3_GENERIC_ADDRESS_STRUCTURE  Entry = {
+        EFI_ACPI_6_3_FUNCTIONAL_FIXED_HARDWARE, 32, 0, 3, 0x04000000
+      };
+
+      Status = AmlCreateLpiNode ("_LPI", 0, 0, CpuNode, &Lpi);
+      if (!EFI_ERROR (Status)) {
+        Status = AmlAddLpiState (1, 1, 1, 0, 0, 0, &Entry, 0, NULL, NULL, "WFI", Lpi);
+      }
+
+      if (EFI_ERROR (Status)) {
+        return Status;
+      }
+    }
+#endif
+
     // If a CPC info is associated with the
     // GicCinfo, create an _CPC method returning them.
     if (GicCInfo[Index].CpcToken != CM_NULL_TOKEN) {
