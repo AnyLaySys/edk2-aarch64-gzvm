@@ -156,6 +156,9 @@ READ_LOCK_STATUS   = TRUE
   !include DynamicTablesPkg/DynamicTables.fdf.inc
   INF ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf
   INF ArmVirtPkg/PmResetDxe/PmResetDxe.inf
+!if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_SECONDARY) == TRUE
+  INF ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf
+!endif
   INF MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
   #
   # NOTE: OvmfPkg/AcpiPlatformDxe removed — it loads QEMU fw_cfg ACPI tables

@@ -21,6 +21,7 @@
   # crosvm can load it as a KERNEL (positional argument) instead of --bios.
   #
   DEFINE CROSVM_FIRMWARE         = FALSE
+  DEFINE GZVM_SECONDARY          = FALSE
 !if $(CROSVM_FIRMWARE) == TRUE
   PLATFORM_NAME                  = ArmVirtGzvmCrosvm
   PLATFORM_GUID                  = 7f5a2c3e-9d4b-4a61-8e2f-3c1d5b6a7e90
@@ -554,6 +555,9 @@
   # Advertise crosvm's ACPI reset/S5 registers (PcdPmResetBase=0 on qemu).
   #
   ArmVirtPkg/PmResetDxe/PmResetDxe.inf
+!if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_SECONDARY) == TRUE
+  ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf
+!endif
 
   ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf {
     <LibraryClasses>

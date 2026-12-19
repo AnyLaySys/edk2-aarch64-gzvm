@@ -33,12 +33,16 @@ export WORKSPACE="$PWD"
 mkdir -p Conf
 . edksetup.sh BaseTools
 
+# Opt in for the experimental 4 GiB Windows guest only.
+SECONDARY="${GZVM_SECONDARY:-FALSE}"
+case "$SECONDARY" in TRUE|FALSE) ;; *) echo "Use GZVM_SECONDARY=TRUE or FALSE"; exit 1 ;; esac
+
 GCC5_AARCH64_PREFIX="$TOOLCHAIN" build \
   -a AARCH64 \
   -t GCC5 \
   -b "$BUILD_TARGET" \
   -p ArmVirtPkg/ArmVirtGzvm.dsc \
-  -D CROSVM_FIRMWARE=TRUE
+  -D CROSVM_FIRMWARE=TRUE -D GZVM_SECONDARY="$SECONDARY"
 
 FD="Build/ArmVirtGzvmCrosvm-AArch64/${BUILD_TARGET}_GCC5/FV/EDK2-AARCH64-GZVM-CROSVM.fd"
 if [ -f "$FD" ]; then
