@@ -304,6 +304,15 @@ PopulateDbg2Device (
     BaseAddressRegister->RegisterBitOffset = 0;
     BaseAddressRegister->AccessSize        = DeviceInfo->AccessSize;
     BaseAddressRegister->Address           = MemoryRanges[Index].BaseAddress;
+
+    // Byte-spaced 16550 ports require an 8-bit GAS width as well as byte access.
+    if ((DeviceInfo->PortType == EFI_ACPI_DBG2_PORT_TYPE_SERIAL) &&
+        (DeviceInfo->PortSubtype == EFI_ACPI_DBG2_PORT_SUBTYPE_SERIAL_16550_WITH_GAS) &&
+        (DeviceInfo->AccessSize == EFI_ACPI_6_3_BYTE))
+    {
+      BaseAddressRegister->RegisterBitWidth = 8;
+    }
+
     *AddressSize                           = (UINT32)(MemoryRanges[Index].Length);
     BaseAddressRegister++;
     AddressSize++;

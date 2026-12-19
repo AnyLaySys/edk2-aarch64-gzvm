@@ -576,6 +576,13 @@ BuildSpcrTableEx (
     }
   } else {
     AcpiSpcr.BaseAddress.AccessSize = SerialPortInfo->AccessSize;
+
+    // Match the register width advertised for the same UART in DBG2.
+    if ((SerialPortInfo->PortSubtype == EFI_ACPI_DBG2_PORT_SUBTYPE_SERIAL_16550_WITH_GAS) &&
+        (SerialPortInfo->AccessSize == EFI_ACPI_6_3_BYTE))
+    {
+      AcpiSpcr.BaseAddress.RegisterBitWidth = 8;
+    }
   }
 
   // Update the UART interrupt
