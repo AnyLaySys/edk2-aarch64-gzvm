@@ -155,6 +155,7 @@ READ_LOCK_STATUS   = TRUE
   INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
   !include DynamicTablesPkg/DynamicTables.fdf.inc
   INF ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf
+  INF ArmVirtPkg/PmResetDxe/PmResetDxe.inf
   INF MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
   #
   # NOTE: OvmfPkg/AcpiPlatformDxe removed — it loads QEMU fw_cfg ACPI tables
@@ -180,6 +181,7 @@ READ_LOCK_STATUS   = TRUE
   #
   # Video support
   #
+  INF ArmVirtPkg/SimpleFbDxe/SimpleFbDxe.inf
   INF OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf
   INF OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
   INF OvmfPkg/PlatformDxe/Platform.inf

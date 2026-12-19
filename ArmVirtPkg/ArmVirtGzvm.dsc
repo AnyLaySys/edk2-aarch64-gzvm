@@ -13,15 +13,31 @@
 #
 ################################################################################
 [Defines]
+  #
+  # Build the crosvm/DroidVM firmware variant with:
+  #   build -D CROSVM_FIRMWARE=TRUE -p ArmVirtPkg/ArmVirtGzvm.dsc
+  # It keeps the same modules but uses a 4MB FD based at 0x80000000 with an
+  # arm64 Linux Image header at offset 0 and the FV at offset 0x20000, so
+  # crosvm can load it as a KERNEL (positional argument) instead of --bios.
+  #
+  DEFINE CROSVM_FIRMWARE         = FALSE
+!if $(CROSVM_FIRMWARE) == TRUE
+  PLATFORM_NAME                  = ArmVirtGzvmCrosvm
+  PLATFORM_GUID                  = 7f5a2c3e-9d4b-4a61-8e2f-3c1d5b6a7e90
+  OUTPUT_DIRECTORY               = Build/ArmVirtGzvmCrosvm-AArch64
+  FLASH_DEFINITION               = ArmVirtPkg/ArmVirtGzvmCrosvm.fdf
+  DEFINE FD_SIZE_IN_MB           = 4
+!else
   PLATFORM_NAME                  = ArmVirtGzvm
   PLATFORM_GUID                  = 37d7e986-f7e9-45c2-8067-e371421a626c
+  OUTPUT_DIRECTORY               = Build/ArmVirtGzvm-AArch64
+  FLASH_DEFINITION               = ArmVirtPkg/ArmVirtGzvm.fdf
+!endif
   PLATFORM_VERSION               = 0.1
   DSC_SPECIFICATION              = 0x00010005
-  OUTPUT_DIRECTORY               = Build/ArmVirtGzvm-AArch64
   SUPPORTED_ARCHITECTURES        = AARCH64
   BUILD_TARGETS                  = DEBUG|RELEASE|NOOPT
   SKUID_IDENTIFIER               = DEFAULT
-  FLASH_DEFINITION               = ArmVirtPkg/ArmVirtGzvm.fdf
   POSTBUILD                      = true
 
   #
@@ -143,7 +159,11 @@
 !endif
 
 [PcdsFixedAtBuild.common]
+!if $(CROSVM_FIRMWARE) == TRUE
+  gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFdBaseAddress|0x80000000
+!else
   gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFdBaseAddress|0x00000000
+!endif
   gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFirmwareFdSize|$(FD_SIZE)
   gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize|0x4000
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
@@ -201,6 +221,18 @@
   gEfiShellPkgTokenSpaceGuid.PcdShellFileOperationSize|0x20000
 
   #
+  # crosvm/DroidVM exposes a PmReset controller at 0x5000; qemu-gzvm has no
+  # such device and must keep the PSCI-only FADT.
+  #
+!if $(CROSVM_FIRMWARE) == TRUE
+  gArmVirtTokenSpaceGuid.PcdPmResetBase|0x5000
+  gArmVirtTokenSpaceGuid.PcdCrosvmIdDiagnostics|TRUE
+!else
+  gArmVirtTokenSpaceGuid.PcdPmResetBase|0x0
+  gArmVirtTokenSpaceGuid.PcdCrosvmIdDiagnostics|FALSE
+!endif
+
+  #
   # NV storage: EmuVariableFvb requires (Variable + FtwWorking) <= FtwSpare.
   # VarStore.fdf.inc defines 3 x 0x40000 blocks (total 0xC0000).
   # Split: Variable=0x20000, FtwWorking=0x20000, FtwSpare=0x40000.
@@ -228,8 +260,15 @@
   #
   gUefiOvmfPkgTokenSpaceGuid.PcdDeviceTreeInitialBaseAddress|0x80000000
 
+!if $(CROSVM_FIRMWARE) == TRUE
+  # crosvm loads the firmware as an arm64 Linux Image at the start of RAM.
+  # The FV starts after the 128KB Linux header/reserved area.
+  gArmTokenSpaceGuid.PcdFdBaseAddress|0x80000000
+  gArmTokenSpaceGuid.PcdFvBaseAddress|0x80020000
+!else
   gArmTokenSpaceGuid.PcdFdBaseAddress|0x0
   gArmTokenSpaceGuid.PcdFvBaseAddress|0x1000
+!endif
 
 [PcdsDynamicDefault.common]
   # Force DTB mode so FDT is installed in the EFI configuration table.
@@ -479,6 +518,9 @@
   #
   # Video support
   #
+  # SimpleFbDxe publishes the FDT simple-framebuffer as GOP (crosvm/DroidVM
+  # has no fw_cfg ramfb); it is a no-op when the node is absent (qemu-gzvm).
+  ArmVirtPkg/SimpleFbDxe/SimpleFbDxe.inf
   OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf
   OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
   OvmfPkg/PlatformDxe/Platform.inf
@@ -504,6 +546,11 @@
   ArmVirtPkg/SmbiosPlatformDxe/SmbiosPlatformDxe.inf
 
   # DynamicTablesPkg: generate ACPI from DTB
+  #
+  # Advertise crosvm's ACPI reset/S5 registers (PcdPmResetBase=0 on qemu).
+  #
+  ArmVirtPkg/PmResetDxe/PmResetDxe.inf
+
   ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf {
     <LibraryClasses>
       HwInfoParserLib|DynamicTablesPkg/Library/FdtHwInfoParserLib/FdtHwInfoParserLib.inf

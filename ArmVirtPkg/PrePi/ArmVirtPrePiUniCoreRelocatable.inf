@@ -59,6 +59,8 @@
 [FixedPcd]
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
 
+  gArmVirtTokenSpaceGuid.PcdCrosvmIdDiagnostics
+
   gArmTokenSpaceGuid.PcdFdSize
   gArmTokenSpaceGuid.PcdFvSize
 

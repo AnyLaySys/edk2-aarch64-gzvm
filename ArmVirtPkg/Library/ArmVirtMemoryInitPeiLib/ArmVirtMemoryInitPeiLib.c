@@ -43,6 +43,45 @@ InitMmu (
   }
 }
 
+STATIC
+VOID
+BuildSystemMemoryResourceHob (
+  IN EFI_PHYSICAL_ADDRESS        BaseAddress,
+  IN UINT64                      Length,
+  IN EFI_RESOURCE_ATTRIBUTE_TYPE ResourceAttributes
+  )
+{
+  UINT64  Top;
+
+  if (Length == 0) {
+    return;
+  }
+
+  Top = BaseAddress + Length;
+
+  if (Top - 1 > MAX_ALLOC_ADDRESS) {
+    BuildResourceDescriptorHob (
+      EFI_RESOURCE_SYSTEM_MEMORY,
+      ResourceAttributes,
+      BaseAddress,
+      (UINT64)MAX_ALLOC_ADDRESS - BaseAddress + 1
+      );
+    BuildResourceDescriptorHob (
+      EFI_RESOURCE_SYSTEM_MEMORY,
+      ResourceAttributes,
+      (UINT64)MAX_ALLOC_ADDRESS + 1,
+      Top - MAX_ALLOC_ADDRESS - 1
+      );
+  } else {
+    BuildResourceDescriptorHob (
+      EFI_RESOURCE_SYSTEM_MEMORY,
+      ResourceAttributes,
+      BaseAddress,
+      Length
+      );
+  }
+}
+
 EFI_STATUS
 EFIAPI
 MemoryPeim (
@@ -51,8 +90,12 @@ MemoryPeim (
   )
 {
   EFI_RESOURCE_ATTRIBUTE_TYPE  ResourceAttributes;
+  UINT64                       SystemMemoryBase;
   UINT64                       SystemMemoryTop;
   UINT64                       SystemMemorySize;
+  UINT64                       FdBase;
+  UINT64                       FdSize;
+  UINT64                       FdTop;
   VOID                         *Hob;
 
   // Ensure PcdSystemMemorySize has been set
@@ -75,27 +118,44 @@ MemoryPeim (
                         EFI_RESOURCE_ATTRIBUTE_TESTED
                         );
 
-  SystemMemoryTop = PcdGet64 (PcdSystemMemoryBase) + SystemMemorySize;
+  SystemMemoryBase = PcdGet64 (PcdSystemMemoryBase);
+  SystemMemoryTop  = SystemMemoryBase + SystemMemorySize;
+  FdBase           = PcdGet64 (PcdFdBaseAddress);
+  FdSize           = FixedPcdGet32 (PcdFdSize);
+  FdTop            = FdBase + FdSize;
 
-  if (SystemMemoryTop - 1 > MAX_ALLOC_ADDRESS) {
-    BuildResourceDescriptorHob (
-      EFI_RESOURCE_SYSTEM_MEMORY,
-      ResourceAttributes,
-      PcdGet64 (PcdSystemMemoryBase),
-      (UINT64)MAX_ALLOC_ADDRESS - PcdGet64 (PcdSystemMemoryBase) + 1
-      );
-    BuildResourceDescriptorHob (
-      EFI_RESOURCE_SYSTEM_MEMORY,
-      ResourceAttributes,
-      (UINT64)MAX_ALLOC_ADDRESS + 1,
-      SystemMemoryTop - MAX_ALLOC_ADDRESS - 1
-      );
+  //
+  // When the firmware image is loaded inside DRAM (the crosvm/DroidVM variant
+  // boots the FD as an arm64 Linux Image at 0x80000000), the FD range is not
+  // usable system memory.  Exclude it from the resource HOBs so DXE cannot
+  // hand the running firmware image out to an allocator; QEMU/GZVM keeps the
+  // FD at address 0 and takes the unchanged single-range path.
+  //
+  if ((FdSize != 0) &&
+      (FdTop > FdBase) &&
+      (FdBase >= SystemMemoryBase) &&
+      (FdBase < SystemMemoryTop))
+  {
+    if (FdBase > SystemMemoryBase) {
+      BuildSystemMemoryResourceHob (
+        SystemMemoryBase,
+        FdBase - SystemMemoryBase,
+        ResourceAttributes
+        );
+    }
+
+    if (FdTop < SystemMemoryTop) {
+      BuildSystemMemoryResourceHob (
+        FdTop,
+        SystemMemoryTop - FdTop,
+        ResourceAttributes
+        );
+    }
   } else {
-    BuildResourceDescriptorHob (
-      EFI_RESOURCE_SYSTEM_MEMORY,
-      ResourceAttributes,
-      PcdGet64 (PcdSystemMemoryBase),
-      SystemMemorySize
+    BuildSystemMemoryResourceHob (
+      SystemMemoryBase,
+      SystemMemorySize,
+      ResourceAttributes
       );
   }
 

@@ -1,0 +1,50 @@
+#!/bin/bash
+#
+# Build the crosvm/DroidVM firmware variant of ArmVirtGzvm.
+# Usage: ./make-crosvm.sh [DEBUG|RELEASE|NOOPT]
+#
+# The qemu-gzvm build is unchanged: ./make.sh still produces
+# Build/ArmVirtGzvm-AArch64/.../EDK2-AARCH64-GZVM.fd (FD at 0, FV at 0x1000).
+# This script builds with -D CROSVM_FIRMWARE=TRUE, which produces a 4MB FD
+# based at 0x80000000 with an arm64 Linux Image header at offset 0 and the FV
+# at offset 0x20000, named EDK2-AARCH64-GZVM-CROSVM.fd.
+#
+
+set -e
+
+BUILD_TARGET="${1:-RELEASE}"
+
+# Auto-detect toolchain prefix (same logic as make.sh).
+if [ -n "$GCC5_AARCH64_PREFIX" ]; then
+  TOOLCHAIN="$GCC5_AARCH64_PREFIX"
+elif [ "$(uname -m)" = "aarch64" ] && ! command -v aarch64-linux-gnu-gcc &>/dev/null; then
+  TOOLCHAIN=""
+else
+  TOOLCHAIN="aarch64-linux-gnu-"
+fi
+
+case "$BUILD_TARGET" in
+  DEBUG|RELEASE|NOOPT) ;;
+  *) echo "Usage: $0 [DEBUG|RELEASE|NOOPT]" >&2; exit 1 ;;
+esac
+
+unset WORKSPACE EDK_TOOLS_PATH CONF_PATH PACKAGES_PATH PYTHONPATH
+export WORKSPACE="$PWD"
+mkdir -p Conf
+. edksetup.sh BaseTools
+
+GCC5_AARCH64_PREFIX="$TOOLCHAIN" build \
+  -a AARCH64 \
+  -t GCC5 \
+  -b "$BUILD_TARGET" \
+  -p ArmVirtPkg/ArmVirtGzvm.dsc \
+  -D CROSVM_FIRMWARE=TRUE
+
+FD="Build/ArmVirtGzvmCrosvm-AArch64/${BUILD_TARGET}_GCC5/FV/EDK2-AARCH64-GZVM-CROSVM.fd"
+if [ -f "$FD" ]; then
+  ls -l "$FD"
+  sha256sum "$FD"
+else
+  echo "error: $FD was not produced" >&2
+  exit 1
+fi

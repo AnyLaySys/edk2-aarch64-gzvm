@@ -50,6 +50,21 @@ _SetupStackPosition:
   sub   x2, x2, #1
   add   x1, x1, x2
 
+  //
+  // crosvm loads the firmware as an arm64 Linux Image and places the device
+  // tree at the *end* of RAM (FdtPosition::End), where PrePi's stack would
+  // normally live.  Keep the stack (and the UEFI permanent-memory region that
+  // ends with it) below the tree when the tree is within the top 8MB, so
+  // PrePiMain does not overwrite the FDT before PlatformPeim copies it.
+  // QEMU/GZVM places the DTB at the start of RAM, so this does not trigger
+  // there.
+  //
+  MOV32 (x3, 0x00800000)
+  sub   x3, x1, x3
+  cmp   x28, x3
+  b.lo  0f
+  sub   x1, x28, #1
+0:
   LDR_LIT(x2, PcdGet64 (PcdFdBaseAddress))
   MOV32 (w3, FixedPcdGet32 (PcdFdSize) - 1)
   add   x3, x3, x2

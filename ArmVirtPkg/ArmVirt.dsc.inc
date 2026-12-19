@@ -17,8 +17,12 @@
 
   DEFINE DEBUG_PRINT_ERROR_LEVEL = 0x8000004F
 
-# Various builds now exceed 2MB so choose 3MB as the default.
-DEFINE FD_SIZE_IN_MB    = 3
+# Various builds now exceed 2MB so choose 3MB as the default.  A platform DSC
+# may pre-define FD_SIZE_IN_MB before including this file (e.g. the 4MB
+# crosvm/DroidVM variant of ArmVirtGzvm).
+!ifndef FD_SIZE_IN_MB
+  DEFINE FD_SIZE_IN_MB    = 3
+!endif
 
 !if $(FD_SIZE_IN_MB) == 2
   DEFINE FD_SIZE          = 0x200000
@@ -27,6 +31,10 @@ DEFINE FD_SIZE_IN_MB    = 3
 !if $(FD_SIZE_IN_MB) == 3
   DEFINE FD_SIZE          = 0x300000
   DEFINE FD_NUM_BLOCKS    = 0x300
+!endif
+!if $(FD_SIZE_IN_MB) == 4
+  DEFINE FD_SIZE          = 0x400000
+  DEFINE FD_NUM_BLOCKS    = 0x400
 !endif
 
 [BuildOptions.common.EDKII.DXE_CORE,BuildOptions.common.EDKII.DXE_DRIVER,BuildOptions.common.EDKII.UEFI_DRIVER,BuildOptions.common.EDKII.UEFI_APPLICATION]

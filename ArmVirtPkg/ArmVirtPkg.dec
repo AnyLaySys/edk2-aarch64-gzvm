@@ -46,3 +46,17 @@
   # Cloud Hypervisor has no other way to pass Rsdp address to the guest except use a PCD.
   #
   gArmVirtTokenSpaceGuid.PcdCloudHvAcpiRsdpBaseAddress|0x0|UINT64|0x00000005
+
+  ##
+  # Base address of the crosvm/DroidVM PmReset register block (SLEEP_CONTROL
+  # at +0x0, SLEEP_STATUS at +0x4, RESET at +0x8).  Zero disables advertising
+  # the ACPI reset/S5 registers (qemu-gzvm has no such device and uses PSCI).
+  #
+  gArmVirtTokenSpaceGuid.PcdPmResetBase|0x0|UINT64|0x00000006
+
+[PcdsFixedAtBuild]
+  ##
+  # crosvm variant only: print EL1 ID_AA64* registers to serial at PrePi so the
+  # actual ID values the guest sees can be compared with the hypervisor mask.
+  #
+  gArmVirtTokenSpaceGuid.PcdCrosvmIdDiagnostics|FALSE|BOOLEAN|0x00000007

@@ -1,0 +1,41 @@
+#/** @file
+#  SimpleFbDxe: GOP driver for the device tree simple-framebuffer node.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+#**/
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = SimpleFbDxe
+  FILE_GUID                      = 8f2d6a1c-4b7e-4c2a-9f53-1d6e8a0b7c34
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = SimpleFbDxeInitialize
+
+[Sources]
+  SimpleFbDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  ArmVirtPkg/ArmVirtPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  FrameBufferBltLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid   ## PRODUCES
+  gEfiCpuArchProtocolGuid          ## CONSUMES
+  gFdtClientProtocolGuid           ## CONSUMES
+
+[Depex]
+  gEfiCpuArchProtocolGuid AND gFdtClientProtocolGuid

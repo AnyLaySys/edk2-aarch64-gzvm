@@ -70,6 +70,11 @@ ArmVirtGetMemoryMap (
 {
   ARM_MEMORY_REGION_DESCRIPTOR  *VirtualMemoryTable;
   VOID                          *MemorySizeHob;
+  UINT64                        RamBase;
+  UINT64                        RamSize;
+  UINT64                        FdBase;
+  UINT64                        FdSize;
+  BOOLEAN                       FdInsideRam;
 
   ASSERT (VirtualMemoryMap != NULL);
 
@@ -78,6 +83,23 @@ ArmVirtGetMemoryMap (
   if (MemorySizeHob == NULL) {
     return;
   }
+
+  RamBase = PcdGet64 (PcdSystemMemoryBase);
+  RamSize = *(UINT64 *)GET_GUID_HOB_DATA (MemorySizeHob);
+  FdBase  = PcdGet64 (PcdFdBaseAddress);
+  FdSize  = FixedPcdGet32 (PcdFdSize);
+
+  //
+  // The qemu-gzvm firmware lives at address 0, outside DRAM, and the original
+  // low-address mapping below assumes that.  The crosvm/DroidVM variant is
+  // loaded as an arm64 Linux Image at the start of DRAM (0x80000000), so its
+  // FD has to be carved out of the DRAM mapping instead: map RAM first, then
+  // overlay the FD as read-only, and map the low MMIO space from 0.
+  //
+  FdInsideRam = (FdBase >= RamBase) &&
+                (FdBase < (RamBase + RamSize)) &&
+                (FdSize != 0) &&
+                (FdBase <= (RamBase + RamSize) - FdSize);
 
   VirtualMemoryTable = AllocatePool (
                          sizeof (ARM_MEMORY_REGION_DESCRIPTOR) *
@@ -112,19 +134,28 @@ ArmVirtGetMemoryMap (
   VirtualMemoryTable[1].Length       = MACH_VIRT_PERIPH_SIZE;
   VirtualMemoryTable[1].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
 
-  // Map the fixed boot ROM as normal executable, read-only memory.
-  VirtualMemoryTable[2].PhysicalBase = PcdGet64 (PcdFdBaseAddress);
+  // Map the fixed boot ROM as normal executable, read-only memory.  When the
+  // FD is inside DRAM this entry is applied after the DRAM entry above and
+  // splits it so the firmware image stays read-only.
+  VirtualMemoryTable[2].PhysicalBase = FdBase;
   VirtualMemoryTable[2].VirtualBase  = VirtualMemoryTable[2].PhysicalBase;
-  VirtualMemoryTable[2].Length       = FixedPcdGet32 (PcdFdSize);
+  VirtualMemoryTable[2].Length       = FdSize;
   VirtualMemoryTable[2].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK_RO;
 
-  // Unassigned low address space between the boot ROM and peripherals.
-  VirtualMemoryTable[3].PhysicalBase = PcdGet64 (PcdFdBaseAddress) +
-                                       FixedPcdGet32 (PcdFdSize);
-  VirtualMemoryTable[3].VirtualBase  = VirtualMemoryTable[3].PhysicalBase;
-  VirtualMemoryTable[3].Length       = MACH_VIRT_PERIPH_BASE -
-                                       VirtualMemoryTable[3].PhysicalBase;
-  VirtualMemoryTable[3].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
+  // Low address space before the peripherals.  If the boot ROM is at address
+  // 0 this starts after it; if the boot ROM is inside DRAM, the whole low
+  // range is device-like (it contains the crosvm simplefb window at
+  // 0x50000000, the GIC, UART, PCI ECAM/MMIO and other low MMIO).
+  if (FdInsideRam) {
+    VirtualMemoryTable[3].PhysicalBase = 0;
+  } else {
+    VirtualMemoryTable[3].PhysicalBase = FdBase + FdSize;
+  }
+
+  VirtualMemoryTable[3].VirtualBase = VirtualMemoryTable[3].PhysicalBase;
+  VirtualMemoryTable[3].Length      = MACH_VIRT_PERIPH_BASE -
+                                      VirtualMemoryTable[3].PhysicalBase;
+  VirtualMemoryTable[3].Attributes  = ARM_MEMORY_REGION_ATTRIBUTE_DEVICE;
 
   // GZVM/PCI peripherals below RAM base but above MACH_VIRT_PERIPH.
   // Covers PCI MMIO 0x10000000+, PCI ECAM, flash, and other device regions.

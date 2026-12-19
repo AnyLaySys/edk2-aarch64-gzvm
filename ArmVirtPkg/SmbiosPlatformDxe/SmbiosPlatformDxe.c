@@ -244,8 +244,10 @@ SMBIOS_TABLE_TYPE4 mProcessorInfoType4 = {
     0,                    // ThreadCount2;
 };
 
+CHAR8 mProcessorVersion[128] = "GZVM vCPU";
+
 CHAR8 *mProcessorInfoType4Strings[] = {
-    "BUILTIN", "MediaTek", "GZVM vCPU", NULL
+    "BUILTIN", "MediaTek", mProcessorVersion, NULL
 };
 
 /***********************************************************************
@@ -623,6 +625,70 @@ UpdateMemorySize (
     __func__, TotalSizeInMB));
 }
 
+/**
+  Override a static SMBIOS string buffer with a /chosen property from the FDT.
+
+  crosvm/DroidVM forwards the VM identity through the chosen node
+  ("droidvm,smbios-processor-version", "droidvm,smbios-product-name",
+  "droidvm,smbios-manufacturer") instead of fw_cfg SMBIOS tables.  Missing,
+  empty or oversized properties leave the built-in default untouched.
+
+  @param[in]  FdtClient     FDT client protocol.
+  @param[in]  PropertyName  /chosen property name.
+  @param[out] Buffer        Destination string buffer.
+  @param[in]  BufferSize    Size of Buffer.
+**/
+STATIC
+VOID
+OverrideFromChosenNode (
+  IN  FDT_CLIENT_PROTOCOL  *FdtClient,
+  IN  CONST CHAR8          *PropertyName,
+  OUT CHAR8                *Buffer,
+  IN  UINTN                BufferSize
+  )
+{
+  EFI_STATUS  Status;
+  INT32       Node;
+  CONST VOID  *Prop;
+  UINT32      PropSize;
+  UINTN       Len;
+
+  if ((FdtClient == NULL) || (PropertyName == NULL) ||
+      (Buffer == NULL) || (BufferSize == 0))
+  {
+    return;
+  }
+
+  Status = FdtClient->GetOrInsertChosenNode (FdtClient, &Node);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  Status = FdtClient->GetNodeProperty (
+                       FdtClient,
+                       Node,
+                       PropertyName,
+                       &Prop,
+                       &PropSize
+                       );
+  if (EFI_ERROR (Status) || (Prop == NULL) || (PropSize == 0)) {
+    return;
+  }
+
+  Len = AsciiStrnLenS ((CONST CHAR8 *)Prop, PropSize);
+  if (Len == 0) {
+    return;
+  }
+
+  if (Len >= BufferSize) {
+    Len = BufferSize - 1;
+  }
+
+  CopyMem (Buffer, Prop, Len);
+  Buffer[Len] = '\0';
+  DEBUG ((DEBUG_INFO, "%a: %a = \"%a\"\n", __func__, PropertyName, Buffer));
+}
+
 EFI_STATUS
 EFIAPI
 SmbiosPlatformDriverEntryPoint(
@@ -640,6 +706,17 @@ SmbiosPlatformDriverEntryPoint(
                   (VOID **)&FdtClient
                   );
   ASSERT_EFI_ERROR (Status);
+
+  // SMBIOS identity supplied by crosvm/DroidVM via FDT /chosen.
+  OverrideFromChosenNode (
+      FdtClient, "droidvm,smbios-processor-version",
+      mProcessorVersion, sizeof (mProcessorVersion));
+  OverrideFromChosenNode (
+      FdtClient, "droidvm,smbios-product-name",
+      mSysInfoProductName, sizeof (mSysInfoProductName));
+  OverrideFromChosenNode (
+      FdtClient, "droidvm,smbios-manufacturer",
+      mSysInfoManufName, sizeof (mSysInfoManufName));
 
   // TYPE0 BIOS Information
   AsciiSPrint(
