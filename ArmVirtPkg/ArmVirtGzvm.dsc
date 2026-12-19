@@ -22,6 +22,7 @@
   #
   DEFINE CROSVM_FIRMWARE         = FALSE
   DEFINE GZVM_SECONDARY          = FALSE
+  DEFINE GZVM_RTC_MINUTES        = 0
 !if $(CROSVM_FIRMWARE) == TRUE
   PLATFORM_NAME                  = ArmVirtGzvmCrosvm
   PLATFORM_GUID                  = 7f5a2c3e-9d4b-4a61-8e2f-3c1d5b6a7e90
@@ -395,7 +396,11 @@
   MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
   EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf {
     <LibraryClasses>
+!if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_SECONDARY) == TRUE
+      RealTimeClockLib|ArmVirtPkg/Library/GzvmCrosvmRtcLib/GzvmCrosvmRtcLib.inf
+!else
       NULL|ArmVirtPkg/Library/ArmVirtPL031FdtClientLib/ArmVirtPL031FdtClientLib.inf
+!endif
   }
   EmbeddedPkg/MetronomeDxe/MetronomeDxe.inf
 

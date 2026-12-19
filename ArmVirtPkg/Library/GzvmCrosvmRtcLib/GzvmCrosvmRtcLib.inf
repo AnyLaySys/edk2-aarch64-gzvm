@@ -1,0 +1,28 @@
+## @file
+#  PL030 boot time and architectural counter for crosvm on GenieZone.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+[Defines]
+  INF_VERSION    = 0x0001001A
+  BASE_NAME      = GzvmCrosvmRtcLib
+  FILE_GUID      = 9ab8e3bc-7f9e-42a3-8c5f-c4963d6f2da1
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = RealTimeClockLib
+
+[Sources]
+  GzvmCrosvmRtcLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  IoLib
+  TimerLib
+  TimeBaseLib
+
+[BuildOptions]
+  GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_RTC_MINUTES=$(GZVM_RTC_MINUTES)

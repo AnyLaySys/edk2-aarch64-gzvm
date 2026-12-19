@@ -37,12 +37,19 @@ mkdir -p Conf
 SECONDARY="${GZVM_SECONDARY:-FALSE}"
 case "$SECONDARY" in TRUE|FALSE) ;; *) echo "Use GZVM_SECONDARY=TRUE or FALSE"; exit 1 ;; esac
 
+# crosvm PL030 exposes UTC. Set this only for a local-time guest RTC.
+RTC_MINUTES="${GZVM_RTC_MINUTES:-0}"
+if [[ ! "$RTC_MINUTES" =~ ^-?(0|[1-9][0-9]{0,2})$ ]] || (( RTC_MINUTES < -720 || RTC_MINUTES > 840 )); then
+  echo "GZVM_RTC_MINUTES must be between -720 and 840" >&2
+  exit 1
+fi
+
 GCC5_AARCH64_PREFIX="$TOOLCHAIN" build \
   -a AARCH64 \
   -t GCC5 \
   -b "$BUILD_TARGET" \
   -p ArmVirtPkg/ArmVirtGzvm.dsc \
-  -D CROSVM_FIRMWARE=TRUE -D GZVM_SECONDARY="$SECONDARY"
+  -D CROSVM_FIRMWARE=TRUE -D GZVM_SECONDARY="$SECONDARY" -D GZVM_RTC_MINUTES="$RTC_MINUTES"
 
 FD="Build/ArmVirtGzvmCrosvm-AArch64/${BUILD_TARGET}_GCC5/FV/EDK2-AARCH64-GZVM-CROSVM.fd"
 if [ -f "$FD" ]; then
