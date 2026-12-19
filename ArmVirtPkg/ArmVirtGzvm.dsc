@@ -409,6 +409,10 @@
   ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf {
     <LibraryClasses>
       NULL|ArmVirtPkg/Library/ArmVirtGicArchLib/ArmVirtGicArchLib.inf
+!if $(CROSVM_FIRMWARE) == TRUE
+    <BuildOptions>
+      GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_CROSVM_GIC_HANDOFF
+!endif
   }
   ArmPkg/Drivers/TimerDxe/TimerDxe.inf {
     <LibraryClasses>

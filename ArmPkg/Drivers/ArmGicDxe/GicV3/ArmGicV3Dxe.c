@@ -757,6 +757,18 @@ GicV3ExitBootServicesEvent (
 
   // Disable Gic Distributor
   ArmGicDisableDistributor (mGicDistributorBase);
+#ifdef GZVM_CROSVM_GIC_HANDOFF
+  // The virtual distributor can lose DS at shutdown even though it
+  // implements a single security state. Restore DS with groups off.
+  if ((MmioRead32 (mGicDistributorBase + 4) & BIT10) == 0) {
+    UINT32  Control;
+
+    Control = MmioRead32 (mGicDistributorBase);
+    if ((Control & (BIT0 | BIT1 | BIT2 | BIT6)) == 0) {
+      MmioWrite32 (mGicDistributorBase, Control | BIT6);
+    }
+  }
+#endif
 }
 
 /**
