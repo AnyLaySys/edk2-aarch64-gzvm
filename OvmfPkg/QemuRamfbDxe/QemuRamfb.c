@@ -54,6 +54,14 @@ STATIC EFI_GRAPHICS_OUTPUT_MODE_INFORMATION  mQemuRamfbModeInfo[] = {
     0,    // Version
     1024, // HorizontalResolution
     768,  // VerticalResolution
+  },{
+    0,    // Version
+    1280, // HorizontalResolution
+    800,  // VerticalResolution
+  },{
+    0,    // Version
+    1920, // HorizontalResolution
+    1200, // VerticalResolution
   }
 };
 
@@ -314,9 +322,10 @@ InitializeQemuRamfb (
   mQemuRamfbMode.FrameBufferBase = FbBase;
 
   //
-  // 800 x 600
+  // 1280 x 800: a usable default for Windows BasicDisplay and a 16:10
+  // tablet panel.  1920 x 1200 remains available for mode changes.
   //
-  QemuRamfbGraphicsOutputSetMode (&mQemuRamfbGraphicsOutput, 1);
+  QemuRamfbGraphicsOutputSetMode (&mQemuRamfbGraphicsOutput, 3);
 
   //
   // ramfb vendor devpath

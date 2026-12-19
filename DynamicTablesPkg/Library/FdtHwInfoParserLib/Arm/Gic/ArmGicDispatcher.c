@@ -193,6 +193,18 @@ ArmGicDispatcher (
         return Status;
       }
 
+      // A GICv3 controller may expose a GICv2m MSI frame when no ITS is
+      // available (qemu-gzvm/GZVM is such a platform).  Windows consumes
+      // the ACPI MADT GIC MSI Frame, not the FDT msi-controller, so parse
+      // the frame here as well.
+      Status = ArmGicMsiFrameInfoParser (FdtParserHandle, IntcNode);
+      if (EFI_ERROR (Status)  &&
+          (Status != EFI_NOT_FOUND))
+      {
+        ASSERT (0);
+        return Status;
+      }
+
       break;
     }
     case 2:

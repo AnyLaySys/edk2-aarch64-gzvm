@@ -9,6 +9,7 @@
   - linux/Documentation/devicetree/bindings/interrupt-controller/arm,gic-v3.yaml
 **/
 
+#include <IndustryStandard/Acpi65.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/FdtLib.h>
 #include "CmObjectDescUtility.h"
@@ -93,6 +94,40 @@ MsiFrameNodeParser (
 
   MsiFrameInfo->GicMsiFrameId = MsiFrameId;
 
+  //
+  // GICv2m frames advertise their SPI range through the MSI_TYPER register,
+  // but also expose it as "arm,msi-base-spi"/"arm,msi-num-spis" in the FDT.
+  // Publish those values explicitly in ACPI so an OS can use the frame
+  // without knowing how to read the register first.  qemu-gzvm places this
+  // frame under a GICv3 controller (the GZ hypervisor has no ITS), so these
+  // properties are the only description Windows gets of the MSI frame.
+  //
+  {
+    UINT32  SPIBase;
+    UINT32  SPICount;
+
+    SPIBase  = 0;
+    SPICount = 0;
+
+    Data = FdtGetProp (Fdt, MsiFrameNode, "arm,msi-base-spi", &DataSize);
+    if ((Data != NULL) && (DataSize == sizeof (UINT32))) {
+      SPIBase = Fdt32ToCpu (*(UINT32 *)Data);
+    }
+
+    Data = FdtGetProp (Fdt, MsiFrameNode, "arm,msi-num-spis", &DataSize);
+    if ((Data != NULL) && (DataSize == sizeof (UINT32))) {
+      SPICount = Fdt32ToCpu (*(UINT32 *)Data);
+    }
+
+    if ((SPIBase <= MAX_UINT16) && (SPICount <= MAX_UINT16)) {
+      MsiFrameInfo->SPIBase  = (UINT16)SPIBase;
+      MsiFrameInfo->SPICount = (UINT16)SPICount;
+      if ((SPIBase != 0) && (SPICount != 0)) {
+        MsiFrameInfo->Flags = EFI_ACPI_6_5_SPI_COUNT_BASE_SELECT;
+      }
+    }
+  }
+
   return EFI_SUCCESS;
 }
 
@@ -146,11 +181,16 @@ ArmGicMsiFrameInfoParser (
 
   Fdt = FdtParserHandle->Fdt;
 
-  // Count the number of nodes having the "interrupt-controller" property.
-  Status = FdtCountPropNodeInBranch (
+  //
+  // Count the arm,gic-v2m-frame nodes.  A GICv3 controller may also have an
+  // ITS node carrying "msi-controller"; only the GICv2m frame belongs in the
+  // MADT GIC MSI Frame structure, so search by compatible instead of by
+  // "msi-controller".
+  //
+  Status = FdtCountCompatNodeInBranch (
              Fdt,
              FdtBranch,
-             "msi-controller",
+             &MsiFrameCompatibleInfo,
              &MsiFrameNodeCount
              );
   if (EFI_ERROR (Status)) {
@@ -162,15 +202,15 @@ ArmGicMsiFrameInfoParser (
     return EFI_NOT_FOUND;
   }
 
-  // Parse each node having the "msi-controller" property.
+  // Parse each arm,gic-v2m-frame node.
   MsiFrameNode = FdtBranch;
   for (Index = 0; Index < MsiFrameNodeCount; Index++) {
     ZeroMem (&MsiFrameInfo, sizeof (CM_ARM_GIC_MSI_FRAME_INFO));
 
-    Status = FdtGetNextPropNodeInBranch (
+    Status = FdtGetNextCompatNodeInBranch (
                Fdt,
                FdtBranch,
-               "msi-controller",
+               &MsiFrameCompatibleInfo,
                &MsiFrameNode
                );
     if (EFI_ERROR (Status)) {
@@ -180,12 +220,6 @@ ArmGicMsiFrameInfoParser (
         Status = EFI_ABORTED;
       }
 
-      return Status;
-    }
-
-    if (!FdtNodeIsCompatible (Fdt, MsiFrameNode, &MsiFrameCompatibleInfo)) {
-      ASSERT (0);
-      Status = EFI_UNSUPPORTED;
       return Status;
     }
 

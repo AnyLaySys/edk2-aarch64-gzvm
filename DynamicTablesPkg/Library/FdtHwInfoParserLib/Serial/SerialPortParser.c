@@ -52,15 +52,27 @@ CONST COMPATIBILITY_INFO  Serial16550CompatibleInfo = {
   Serial16550CompatibleStr
 };
 
-/** SBSA UART compatible strings.
+/** PL011 UART compatible strings.
 
-  Include PL011 as SBSA uart is a subset of PL011.
+  Any string of this list must be part of SerialCompatible.
+*/
+STATIC CONST COMPATIBILITY_STR  SerialPl011CompatibleStr[] = {
+  { "arm,pl011" }
+};
+
+/** COMPATIBILITY_INFO structure for the SerialPl011Compatible.
+*/
+CONST COMPATIBILITY_INFO  SerialPl011CompatibleInfo = {
+  ARRAY_SIZE (SerialPl011CompatibleStr),
+  SerialPl011CompatibleStr
+};
+
+/** SBSA UART compatible strings.
 
   Any string of this list must be part of SerialCompatible.
 */
 STATIC CONST COMPATIBILITY_STR  SerialSbsaCompatibleStr[] = {
-  { "arm,sbsa-uart" },
-  { "arm,pl011"     }
+  { "arm,sbsa-uart" }
 };
 
 /** COMPATIBILITY_INFO structure for the SerialSbsaCompatible.
@@ -237,6 +249,20 @@ SerialPortNodeParser (
       // 8250/16550 defaults to byte access.
       SerialPortInfo->AccessSize = EFI_ACPI_6_3_BYTE;
     }
+  } else if (FdtNodeIsCompatible (
+               Fdt,
+               SerialPortNode,
+               &SerialPl011CompatibleInfo
+               ))
+  {
+    //
+    // arm,pl011 is a PL011 UART, not an SBSA generic UART.  Keep the
+    // ACPI/DBG2 subtype accurate: Windows uses it to select the serial
+    // driver for SPCR/EMS and kernel debugging (qemu-gzvm exposes PL011 at
+    // 0x09000000).
+    //
+    SerialPortInfo->PortSubtype =
+      EFI_ACPI_DBG2_PORT_SUBTYPE_SERIAL_ARM_PL011_UART;
   } else if (FdtNodeIsCompatible (
                Fdt,
                SerialPortNode,
