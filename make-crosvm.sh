@@ -48,11 +48,22 @@ if [[ ! "$RTC_MINUTES" =~ ^-?(0|[1-9][0-9]{0,2})$ ]] || (( RTC_MINUTES < -720 ||
   exit 1
 fi
 
+WIN26100=FALSE
+if [[ -n "${GZVM_WIN26100_PMU:-}" ]]; then
+  [[ "$SECONDARY" == TRUE ]] || { echo "Win26100 requires GZVM_SECONDARY=TRUE" >&2; exit 1; }
+  mkdir -p Build/GzvmCompat
+  data=Build/GzvmCompat/Win26100Data.h
+  python3 ArmVirtPkg/GzvmSecondaryDxe/generate.py "$GZVM_WIN26100_PMU" "$TOOLCHAIN" > "$data.tmp"
+  mv "$data.tmp" "$data"
+  WIN26100=TRUE
+fi
+
 GCC5_AARCH64_PREFIX="$TOOLCHAIN" build \
   -a AARCH64 \
   -t GCC5 \
   -b "$BUILD_TARGET" \
   -p ArmVirtPkg/ArmVirtGzvm.dsc \
+  -D GZVM_WIN26100="$WIN26100" \
   -D CROSVM_FIRMWARE=TRUE -D GZVM_LPI="$LPI" -D GZVM_SECONDARY="$SECONDARY" -D GZVM_RTC_MINUTES="$RTC_MINUTES"
 
 FD="Build/ArmVirtGzvmCrosvm-AArch64/${BUILD_TARGET}_GCC5/FV/EDK2-AARCH64-GZVM-CROSVM.fd"

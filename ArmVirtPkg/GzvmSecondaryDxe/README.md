@@ -1,0 +1,32 @@
+# Experimental 4 GiB Windows guest
+
+The default secondary firmware leaves CPU handoff to the external monitor.
+This opt-in alternative targets only the local ARM64 26100.4349 guest, 4 GiB,
+eight flat vCPUs numbered 0–7. Keep the original firmware and cold disk.
+
+```sh
+GZVM_SECONDARY=TRUE GZVM_RTC_MINUTES=480 GZVM_LPI=TRUE \
+GZVM_WIN26100_PMU=/absolute/path/to/pmu.bin ./make-crosvm.sh RELEASE
+```
+
+Use the verified artifact from phone-console/build-pmu.sh at build time.
+The generator checks its digest. Do not commit the binary or generated header.
+Use the resulting FD as the positional kernel with the GenieZone crosvm build.
+Use a separate test disk with Windows kernel debugging disabled. The firmware
+does not edit BCD. Do not pair this variant with a KD controller.
+
+The BeforeExitBootServices event checks the loader allocation. The exit event
+checks the measured PE identity, instruction sites and unused ranges before
+applying timer acknowledgement, PMU compatibility and CPU_ON context handoff
+in guest RAM. See Win26100.h and generate.py for the version-specific layout.
+A mismatch skips the changes and may leave this guest unable to boot. Stop the
+test and return to the original pair. Other Windows builds, resume from sleep,
+and other VMMs have not been validated.
+
+The firmware publishes an AP acknowledgement at offset 80 within each AP page
+for read-only observation. It does not depend on a response from the host.
+An acknowledgement alone does not prove Windows completed its startup barrier.
+
+GZVM_LPI is independent and defaults to FALSE. The V8 FFH standby descriptor
+appeared under all eight CPUs on the test guest. CPU usage remained high.
+Do not infer successful PSCI suspend or lower power use from the table.

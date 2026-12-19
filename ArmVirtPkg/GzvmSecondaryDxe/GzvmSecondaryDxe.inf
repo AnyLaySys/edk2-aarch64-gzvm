@@ -20,8 +20,13 @@
 [LibraryClasses]
   BaseMemoryLib
   CacheMaintenanceLib
+  SerialPortLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
+
+[Guids]
+  gEfiEventBeforeExitBootServicesGuid
+  gEfiEventExitBootServicesGuid
 
 [Depex]
   TRUE

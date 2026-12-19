@@ -21,6 +21,7 @@
   # crosvm can load it as a KERNEL (positional argument) instead of --bios.
   #
   DEFINE CROSVM_FIRMWARE         = FALSE
+  DEFINE GZVM_WIN26100           = FALSE
   DEFINE GZVM_LPI                = FALSE
   DEFINE GZVM_SECONDARY          = FALSE
   DEFINE GZVM_RTC_MINUTES        = 0
@@ -565,7 +566,14 @@
   #
   ArmVirtPkg/PmResetDxe/PmResetDxe.inf
 !if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_SECONDARY) == TRUE
+!if $(GZVM_WIN26100) == TRUE
+  ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf {
+    <BuildOptions>
+      GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_WIN26100 -I$(WORKSPACE)/Build/GzvmCompat
+  }
+!else
   ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf
+!endif
 !endif
 
   ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf {

@@ -16,6 +16,10 @@
 extern CONST UINT8  GzSecondaryStart[];
 extern CONST UINT8  GzSecondaryEnd[];
 
+#ifdef GZVM_WIN26100
+#include "Win26100.h"
+#endif
+
 EFI_STATUS
 EFIAPI
 ReserveSecondaryPages (
@@ -28,6 +32,11 @@ ReserveSecondaryPages (
   UINTN                 Index;
   UINTN                 Length;
   UINT8                 *Pages;
+
+#ifdef GZVM_WIN26100
+  EFI_EVENT             BeforeEvent;
+  EFI_EVENT             ExitEvent;
+#endif
 
   Base   = HANDOFF_BASE;
   Length = (UINTN)GzSecondaryEnd - (UINTN)GzSecondaryStart;
@@ -49,5 +58,18 @@ ReserveSecondaryPages (
   CopyMem (Pages, "GZPSCI01", 8);
   WriteBackInvalidateDataCacheRange (Pages, EFI_PAGES_TO_SIZE (HANDOFF_PAGES));
   InvalidateInstructionCacheRange (Pages, EFI_PAGES_TO_SIZE (HANDOFF_PAGES));
-  return EFI_SUCCESS;
+#ifdef GZVM_WIN26100
+  Status = gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_CALLBACK, Before, NULL,
+                  &gEfiEventBeforeExitBootServicesGuid, &BeforeEvent);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  Status = gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_CALLBACK, Compat, NULL,
+                  &gEfiEventExitBootServicesGuid, &ExitEvent);
+  if (EFI_ERROR (Status)) {
+    gBS->CloseEvent (BeforeEvent);
+  }
+#endif
+  return Status;
 }
