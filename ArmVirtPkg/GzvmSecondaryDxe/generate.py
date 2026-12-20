@@ -50,6 +50,7 @@ def generate(path, prefix):
         raise ValueError("expected the verified 244-byte xnj PMU artifact")
     struct.pack_into("<I", pmu, 0x48, branch(0x665c88, 0x61b0d0) | 0x80000000)
     struct.pack_into("<I", pmu, 0xf0, branch(0x665d30, 0x2b9264))
+    print("#define BR_RE_HELPER", hex(branch(0x665c88, 0x61afa0) | 0x80000000))
     array("Pmu", pmu)
     array("Cpu", assemble("cpu", prefix))
     if os.getenv("GZVM_IDLE_HINT") == "TRUE":

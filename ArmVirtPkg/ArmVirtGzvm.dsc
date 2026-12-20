@@ -420,7 +420,7 @@
   ArmPkg/Drivers/ArmGicDxe/ArmGicDxe.inf {
     <LibraryClasses>
       NULL|ArmVirtPkg/Library/ArmVirtGicArchLib/ArmVirtGicArchLib.inf
-!if $(CROSVM_FIRMWARE) == TRUE
+!if $(CROSVM_FIRMWARE) == TRUE || $(GZVM_SECONDARY) == TRUE
     <BuildOptions>
       GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_CROSVM_GIC_HANDOFF
 !endif
@@ -565,7 +565,7 @@
   # Advertise crosvm's ACPI reset/S5 registers (PcdPmResetBase=0 on qemu).
   #
   ArmVirtPkg/PmResetDxe/PmResetDxe.inf
-!if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_SECONDARY) == TRUE
+!if $(GZVM_SECONDARY) == TRUE
 !if $(GZVM_WIN26100) == TRUE
   ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf {
     <BuildOptions>

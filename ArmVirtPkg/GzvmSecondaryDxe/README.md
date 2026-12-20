@@ -44,3 +44,21 @@ checks the idle stub before sampling. A sequence change reports an idle
 entry since the last sample, not a guarantee that the CPU is still idle.
 A bounded host wait can add latency to timer, input and IPI delivery.
 Leave the option unset for the original image.
+
+### Recovery environment and QEMU experiments
+
+The local system reports 26100.4349 but the kernel file version is 26100.4343.
+Its recovery WIM contains a different kernel, 26100.4187. The latter uses a
+different PMU helper and deliberately skips the optional idle stub. Both
+paths require a known PE identity, instruction checks and empty scratch space.
+These checks cover compatibility only. They do not authenticate an image.
+
+Booting the recovery entry on a disposable overlay reached the keyboard
+picker on crosvm. This alone does not validate input or repair of a VirtIO disk.
+Keep a backup and test the recovery WIM and storage driver separately.
+
+For the QEMU lab build, set GZVM_WIN26100_PMU to the same verified local file
+and run ./make.sh RELEASE. The FD remains based at zero with the QEMU PL031
+clock and RAMFB. This enables the secondary handoff and distributor fix.
+The serial marker only confirms firmware handoff. Windows startup is still
+experimental. Leave the variable unset for the default QEMU build.

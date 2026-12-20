@@ -47,16 +47,25 @@ Compat (EFI_EVENT Event, VOID *Context)
   UINT8 *Nt = (UINT8 *)(UINTN)0x100000000ULL;
   UINT8 *Base = (UINT8 *)(UINTN)HANDOFF_BASE;
   UINTN I;
+  BOOLEAN Recovery;
+  UINTN Helper;
   if (!Found || (RD(0)&0xffff)!=0x5a4d || RD(296)!=0x4550 ||
-      RD(300)!=0x0022aa64 || RD(304)!=0xebe96425 || RD(376)!=0x124a000 ||
-      RD(380)!=0x800 || RD(384)!=0xaf2b2a) {
+      RD(300)!=0x0022aa64 || RD(376)!=0x124a000 ||
+      RD(380)!=0x800) {
     SAY ("GZ4 unknown guest\r\n");
     return;
   }
+  // WinRE 26100.4187 has a different PMU helper and no validated idle site.
+  Recovery = RD(304)==0x7df11427 && RD(384)==0xaedd2f;
+  if (!Recovery && (RD(304)!=0xebe96425 || RD(384)!=0xaf2b2a)) {
+    SAY ("GZ4 unknown kernel version\r\n");
+    return;
+  }
+  Helper = Recovery ? 0x61afa0 : 0x61b0d0;
   if (RD(0x213424)!=0xd51be34a || RD(0x213428)!=0x17ffffea ||
       RD(0x2133d0)!=0xa8c27bfd || RD(0x2133d4)!=0xa8c153f3 ||
       RD(0x2b9260)!=0xd503237f || RD(0x2b9264)!=0xa9bb53f3 ||
-      RD(0x61b0d0)!=0xd2800023 || RD(0x61b0d4)!=0xd2825584 ||
+      RD(Helper)!=0xd2800023 || RD(Helper+4)!=0xd2825584 ||
       RD(0x4a3dfc)!=0xd63f01e0 || RD(0x4a3e50)!=0xc4000003 ||
       RD(0x47da28)!=0xb940f509 || RD(0x47da2c)!=0x362800c9) {
     SAY ("GZ4 incompatible layout\r\n");
@@ -70,18 +79,20 @@ Compat (EFI_EVENT Event, VOID *Context)
   }
 #ifdef BR_IDLE
   STATIC_ASSERT (sizeof (Idle) <= 0x200, "Idle exceeds padding");
-  if (RD(0x510c24)!=0xa9bc53f3 || RD(0x510c28)!=0xa9015bf5) {
-    SAY ("GZ4 unknown idle routine\r\n");
-    return;
-  }
-  for (I=0; I<sizeof Idle; I+=4) {
-    if (RD(0x665e00+I)) {
-      SAY ("GZ4 idle padding occupied\r\n");
+  if (!Recovery) {
+    if (RD(0x510c24)!=0xa9bc53f3 || RD(0x510c28)!=0xa9015bf5) {
+      SAY ("GZ4 unknown idle routine\r\n");
       return;
     }
+    for (I=0; I<sizeof Idle; I+=4) {
+      if (RD(0x665e00+I)) {
+        SAY ("GZ4 idle padding occupied\r\n");
+        return;
+      }
+    }
+    CopyMem (Nt+0x665e00, Idle, sizeof Idle);
+    RD(0x510c24)=BR_IDLE;
   }
-  CopyMem (Nt+0x665e00, Idle, sizeof Idle);
-  RD(0x510c24)=BR_IDLE;
 #endif
   for (I=1; I<HANDOFF_PAGES; I++) {
     UINT8 *Page = Base + EFI_PAGES_TO_SIZE (I);
@@ -92,11 +103,17 @@ Compat (EFI_EVENT Event, VOID *Context)
   InvalidateInstructionCacheRange (Base, EFI_PAGES_TO_SIZE (HANDOFF_PAGES));
   CopyMem (Nt+0x665c00, Ack, sizeof Ack);
   CopyMem (Nt+0x665c40, Pmu, sizeof Pmu);
+  if (Recovery) {
+    RD(0x665c88)=BR_RE_HELPER;
+    SAY ("GZ4 WinRE 26100.4187 ready\r\n");
+  }
   CopyMem (Nt+0x665d80, Cpu, sizeof Cpu);
   RD(0x213428)=BR_TIMER;
   RD(0x2b9260)=BR_PMU;
   RD(0x4a3dfc)=BR_CPU;
   WriteBackInvalidateDataCacheRange (Nt+0x200000, 0x466000);
   InvalidateInstructionCacheRange (Nt+0x200000, 0x466000);
-  SAY ("GZ4 guest 26100.4349 ready\r\n");
+  if (!Recovery) {
+    SAY ("GZ4 guest 26100.4349 ready\r\n");
+  }
 }

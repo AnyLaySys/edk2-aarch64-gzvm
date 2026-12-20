@@ -29,7 +29,17 @@ case "$BUILD_TARGET" in
   *) echo "Usage: $0 [DEBUG|RELEASE|NOOPT]" >&2; exit 1 ;;
 esac
 
-clear && \
+# Optional lab firmware. Keep the default QEMU image unchanged.
+WIN_ARGS=()
+if [[ -n "${GZVM_WIN26100_PMU:-}" ]]; then
+  mkdir -p Build/GzvmCompat
+  data=Build/GzvmCompat/Win26100Data.h
+  GZVM_IDLE_HINT=FALSE python3 ArmVirtPkg/GzvmSecondaryDxe/generate.py "$GZVM_WIN26100_PMU" "$TOOLCHAIN" > "$data.tmp"
+  mv "$data.tmp" "$data"
+  WIN_ARGS=(-D GZVM_SECONDARY=TRUE -D GZVM_WIN26100=TRUE)
+fi
+
+
 unset WORKSPACE EDK_TOOLS_PATH CONF_PATH PACKAGES_PATH PYTHONPATH && \
 git submodule update --init --recursive && \
 make -C BaseTools clean && make -C BaseTools && \
@@ -39,7 +49,7 @@ GCC5_AARCH64_PREFIX="$TOOLCHAIN" build \
   -a AARCH64 \
   -t GCC5 \
   -b "$BUILD_TARGET" \
-  -p ArmVirtPkg/ArmVirtGzvm.dsc
+  -p ArmVirtPkg/ArmVirtGzvm.dsc "${WIN_ARGS[@]}"
 
 # Rename the FD file to the canonical lower-case form
 FD="Build/ArmVirtGzvm-AArch64/${BUILD_TARGET}_GCC5/FV/EDK2-AARCH64-GZVM.fd"
