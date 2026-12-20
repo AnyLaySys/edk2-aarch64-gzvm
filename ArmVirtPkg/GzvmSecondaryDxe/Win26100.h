@@ -68,6 +68,21 @@ Compat (EFI_EVENT Event, VOID *Context)
       return;
     }
   }
+#ifdef BR_IDLE
+  STATIC_ASSERT (sizeof (Idle) <= 0x200, "Idle exceeds padding");
+  if (RD(0x510c24)!=0xa9bc53f3 || RD(0x510c28)!=0xa9015bf5) {
+    SAY ("GZ4 unknown idle routine\r\n");
+    return;
+  }
+  for (I=0; I<sizeof Idle; I+=4) {
+    if (RD(0x665e00+I)) {
+      SAY ("GZ4 idle padding occupied\r\n");
+      return;
+    }
+  }
+  CopyMem (Nt+0x665e00, Idle, sizeof Idle);
+  RD(0x510c24)=BR_IDLE;
+#endif
   for (I=1; I<HANDOFF_PAGES; I++) {
     UINT8 *Page = Base + EFI_PAGES_TO_SIZE (I);
     CopyMem (Page, Ap, sizeof Ap);

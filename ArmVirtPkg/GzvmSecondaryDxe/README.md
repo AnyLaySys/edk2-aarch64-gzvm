@@ -30,3 +30,17 @@ An acknowledgement alone does not prove Windows completed its startup barrier.
 GZVM_LPI is independent and defaults to FALSE. The V8 FFH standby descriptor
 appeared under all eight CPUs on the test guest. CPU usage remained high.
 Do not infer successful PSCI suspend or lower power use from the table.
+
+### Optional idle hint
+
+Add `GZVM_IDLE_HINT=TRUE` to the build above. This publishes a wrapping
+32-bit sequence on each entry to PoIdle, at guest physical address
+0x100e20220 + 64 * (MPIDR_EL1 & 7). These eight words are in unused
+space in the CPU_ON slots. The instruction after PACIBSP is relocated
+and replayed. This does not rewrite the guest timer or suppress WFI.
+
+Use only with the measured guest and core layout above. The paired VMM
+checks the idle stub before sampling. A sequence change reports an idle
+entry since the last sample, not a guarantee that the CPU is still idle.
+A bounded host wait can add latency to timer, input and IPI delivery.
+Leave the option unset for the original image.

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Prepare the opt-in Windows 26100.4349 compatibility data, outside the source tree."""
+import os
 import hashlib
 import struct
 import subprocess
@@ -30,7 +31,11 @@ def assemble(name, prefix):
             subprocess.run([prefix + tool, *args], cwd=temp, check=True)
         run("as", source, "-o", "entry.o")
         obj = "entry.o"
-        if name == "cpu":
+        if name == "idle":
+            obj = "idle.elf"
+            run("ld", "-e", "0x665e00", "--defsym=slots=0xe20000",
+                "-Ttext=0x665e00", "entry.o", "-o", obj)
+        elif name == "cpu":
             obj = "entry.elf"
             run("ld", "-e", "0x665d80", "--defsym=ctrl=0xc10000",
                 "--defsym=slots=0xe20000", "-Ttext=0x665d80", "entry.o", "-o", obj)
@@ -47,6 +52,10 @@ def generate(path, prefix):
     struct.pack_into("<I", pmu, 0xf0, branch(0x665d30, 0x2b9264))
     array("Pmu", pmu)
     array("Cpu", assemble("cpu", prefix))
+    if os.getenv("GZVM_IDLE_HINT") == "TRUE":
+        idle = assemble("idle", prefix)
+        array("Idle", idle + struct.pack("<I", branch(0x665e00 + len(idle), 0x510c28)))
+        print("#define BR_IDLE", hex(branch(0x510c24, 0x665e00)))
     array("Ap", assemble("ap", prefix))
     # Mirror phone-console/timer-ack.S. Keep ENABLE, clear IMASK if enabled.
     array("Ack", struct.pack("<6I", 0xd53be330, 0x36000090, 0x927efa10,
