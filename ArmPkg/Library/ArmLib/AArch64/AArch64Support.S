@@ -11,6 +11,7 @@
 
 #include <AArch64/AArch64.h>
 #include <AsmMacroLib.h>
+#include <TlbMaintenance.h>
 
 .set CTRL_M_BIT,      (1 << 0)
 .set CTRL_A_BIT,      (1 << 1)
@@ -57,13 +58,13 @@ ASM_FUNC(ArmEnableMmu)
 2: mrs     x0, sctlr_el2       // Read System control register EL2
 4: orr     x0, x0, #CTRL_M_BIT // Set MMU enable bit
    EL1_OR_EL2(x1)
-1: tlbi    vmalle1
-   dsb     nsh
+1: tlbi    ARM_TLBI_VMALLE1
+   dsb     ARM_TLBI_DSB
    isb
    msr     sctlr_el1, x0       // Write back
    b       4f
 2: tlbi    alle2
-   dsb     nsh
+   dsb     ARM_TLBI_DSB
    isb
    msr     sctlr_el2, x0       // Write back
 4: isb
@@ -78,7 +79,7 @@ ASM_FUNC(ArmDisableMmu)
 4: and     x0, x0, #~CTRL_M_BIT  // Clear MMU enable bit
    EL1_OR_EL2(x1)
 1: msr     sctlr_el1, x0        // Write back
-   tlbi    vmalle1
+   tlbi    ARM_TLBI_VMALLE1
    b       4f
 2: msr     sctlr_el2, x0        // Write back
    tlbi    alle2

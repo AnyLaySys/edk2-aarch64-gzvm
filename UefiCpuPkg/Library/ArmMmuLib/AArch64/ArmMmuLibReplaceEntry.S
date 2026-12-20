@@ -7,6 +7,7 @@
 #------------------------------------------------------------------------------
 
 #include <AsmMacroLib.h>
+#include <TlbMaintenance.h>
 
   .set CTRL_M_BIT,      (1 << 0)
 
@@ -18,7 +19,7 @@
   // clean and invalidate first so that we don't clobber
   // adjacent entries that are dirty in the caches
   dc    civac, x0
-  dsb   nsh
+  dsb   ARM_TLBI_DSB
 
   // disable the MMU
   mrs   x8, sctlr_el\el
@@ -37,11 +38,11 @@
   // flush translations for the target address from the TLBs
   lsr   x2, x2, #12
   .if   \el == 1
-  tlbi  vaae1, x2
+  tlbi  ARM_TLBI_VAAE1, x2
   .else
   tlbi  vae\el, x2
   .endif
-  dsb   nsh
+  dsb   ARM_TLBI_DSB
 
   // re-enable the MMU
   msr   sctlr_el\el, x8
@@ -51,20 +52,20 @@
 .L1_\@:
   // write invalid entry
   str   xzr, [x0]
-  dsb   nshst
+  dsb   ARM_TLBI_DSB_ST
 
   // flush translations for the target address from the TLBs
   lsr   x2, x2, #12
   .if   \el == 1
-  tlbi  vaae1, x2
+  tlbi  ARM_TLBI_VAAE1, x2
   .else
   tlbi  vae\el, x2
   .endif
-  dsb   nsh
+  dsb   ARM_TLBI_DSB
 
   // write updated entry
   str   x1, [x0]
-  dsb   nshst
+  dsb   ARM_TLBI_DSB_ST
   isb
 
 .L2_\@:

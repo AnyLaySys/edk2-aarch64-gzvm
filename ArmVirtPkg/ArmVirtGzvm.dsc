@@ -552,6 +552,17 @@
   #
   OvmfPkg/PlatformHasAcpiDtDxe/PlatformHasAcpiDtDxe.inf
 [Components.AARCH64]
+  # A GZVM vCPU may resume on a different physical CPU after a page
+  # permission change. Invalidate translations across the shareable domain.
+  ArmPkg/Library/ArmLib/ArmBaseLib.inf {
+    <BuildOptions>
+      GCC:*_*_AARCH64_PP_FLAGS = -DARM_TLBI_INNER_SHAREABLE
+  }
+  UefiCpuPkg/Library/ArmMmuLib/ArmMmuBaseLib.inf {
+    <BuildOptions>
+      GCC:*_*_AARCH64_PP_FLAGS = -DARM_TLBI_INNER_SHAREABLE
+  }
+
   MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
 
   # Override AcpiTableDxe: load unconditionally for GZVM ACPI+DTB coexistence

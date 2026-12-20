@@ -9,6 +9,7 @@
 #------------------------------------------------------------------------------
 
 #include <AsmMacroLib.h>
+#include <TlbMaintenance.h>
 
 .set DAIF_RD_FIQ_BIT,   (1 << 6)
 .set DAIF_RD_IRQ_BIT,   (1 << 7)
@@ -110,23 +111,23 @@ ASM_FUNC(ArmSetMAIR)
 //  IN VOID  *MVA                    // X1
 //  );
 ASM_FUNC(ArmUpdateTranslationTableEntry)
-   dsb     nshst
+   dsb     ARM_TLBI_DSB_ST
    lsr     x1, x1, #12
    EL1_OR_EL2(x2)
-1: tlbi    vaae1, x1             // TLB Invalidate VA , EL1
+1: tlbi    ARM_TLBI_VAAE1, x1             // TLB Invalidate VA , EL1
    mrs     x2, sctlr_el1
    b       4f
 2: tlbi    vae2, x1              // TLB Invalidate VA , EL2
    mrs     x2, sctlr_el2
 4: tbnz    x2, SCTLR_ELx_M_BIT_POS, 5f
    dc      ivac, x0              // invalidate in Dcache if MMU is still off
-5: dsb     nsh
+5: dsb     ARM_TLBI_DSB
    isb
    ret
 
 ASM_FUNC(ArmInvalidateTlb)
    EL1_OR_EL2(x0)
-1: tlbi  vmalle1
+1: tlbi  ARM_TLBI_VMALLE1
    b     4f
 2: tlbi  alle2
 4: dsb   sy
