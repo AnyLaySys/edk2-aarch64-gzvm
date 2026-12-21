@@ -107,6 +107,9 @@ READ_LOCK_STATUS   = TRUE
   INF OvmfPkg/VirtioScsiDxe/VirtioScsi.inf
   INF OvmfPkg/VirtioRngDxe/VirtioRng.inf
   INF OvmfPkg/VirtioSerialDxe/VirtioSerial.inf
+!if $(GZVM_INPUT) == TRUE
+  INF OvmfPkg/VirtioKeyboardDxe/VirtioKeyboard.inf
+!endif
 
 !include OvmfPkg/Include/Fdf/ShellDxe.fdf.inc
 

@@ -74,6 +74,7 @@
   gUiAppFileGuid
 
 [Protocols]
+  gEfiSimpleTextInProtocolGuid
   gEfiFirmwareVolume2ProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEfiMemoryAttributeProtocolGuid

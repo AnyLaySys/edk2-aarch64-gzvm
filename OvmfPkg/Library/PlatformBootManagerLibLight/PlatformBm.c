@@ -11,6 +11,7 @@
 
 #include <IndustryStandard/Pci22.h>
 #include <IndustryStandard/Virtio095.h>
+#include <IndustryStandard/Virtio10.h>
 #include <Library/BootLogoLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/PcdLib.h>
@@ -477,6 +478,37 @@ IsVirtioPciSerial (
   return IsVirtioPci (Handle, ReportText, VIRTIO_SUBSYSTEM_CONSOLE);
 }
 
+STATIC
+BOOLEAN
+EFIAPI
+IsVirtioPciInput (
+  IN EFI_HANDLE    Handle,
+  IN CONST CHAR16  *ReportText
+  )
+{
+  return IsVirtioPci (Handle, ReportText, VIRTIO_SUBSYSTEM_INPUT);
+}
+
+STATIC
+VOID
+EFIAPI
+ConnectInput (
+  IN EFI_HANDLE    Handle,
+  IN CONST CHAR16  *ReportText
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Path;
+  VOID                      *Input;
+
+  gBS->ConnectController (Handle, NULL, NULL, TRUE);
+  Path = DevicePathFromHandle (Handle);
+  if ((Path != NULL) &&
+      !EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiSimpleTextInProtocolGuid, &Input)))
+  {
+    EfiBootManagerUpdateConsoleVariable (ConIn, Path, NULL);
+  }
+}
+
 /**
   This CALLBACK_FUNCTION attempts to connect a handle non-recursively, asking
   the matching driver to produce all first-level child handles.
@@ -818,6 +850,11 @@ PlatformBootManagerBeforeConsole (
   // ErrOut.
   //
   FilterAndProcess (&gEfiGraphicsOutputProtocolGuid, NULL, AddOutput);
+
+  //
+  // Connect PCI input before BDS opens ConIn.
+  //
+  FilterAndProcess (&gEfiPciIoProtocolGuid, IsVirtioPciInput, ConnectInput);
 
   //
   // Add the hardcoded short-form USB keyboard device path to ConIn.

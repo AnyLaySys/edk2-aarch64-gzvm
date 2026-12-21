@@ -20,6 +20,7 @@
   # arm64 Linux Image header at offset 0 and the FV at offset 0x20000, so
   # crosvm can load it as a KERNEL (positional argument) instead of --bios.
   #
+  DEFINE GZVM_INPUT              = TRUE
   DEFINE CROSVM_FIRMWARE         = FALSE
   DEFINE GZVM_WIN26100           = FALSE
   DEFINE GZVM_LPI                = FALSE
@@ -452,6 +453,7 @@
   OvmfPkg/VirtioScsiDxe/VirtioScsi.inf
   OvmfPkg/VirtioRngDxe/VirtioRng.inf
   OvmfPkg/VirtioSerialDxe/VirtioSerial.inf
+  OvmfPkg/VirtioKeyboardDxe/VirtioKeyboard.inf
 
   #
   # FAT filesystem + GPT/MBR partitioning + UDF filesystem + virtio-fs

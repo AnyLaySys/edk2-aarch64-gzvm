@@ -404,6 +404,13 @@ VirtioKeyboardSimpleTextInputReset (
 
 // -----------------------------------------------------------------------------
 // EFI_SIMPLE_TEXT_INPUT_PROTOCOL API
+STATIC
+VOID
+EFIAPI
+VirtioKeyboardGetDeviceData (
+  IN OUT VIRTIO_KBD_DEV  *Dev
+  );
+
 EFI_STATUS
 EFIAPI
 VirtioKeyboardSimpleTextInputReadKeyStroke (
@@ -421,6 +428,11 @@ VirtioKeyboardSimpleTextInputReadKeyStroke (
   Dev = VIRTIO_KEYBOARD_FROM_THIS (This);
 
   OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
+  // BDS may poll ReadKeyStroke without waiting for the timer event.
+  if (!Dev->KeyReady) {
+    VirtioKeyboardGetDeviceData (Dev);
+  }
+
   if (Dev->KeyReady) {
     // Get last key from the buffer
     *Key = Dev->LastKey;
@@ -574,6 +586,130 @@ VirtioKeyboardConvertKeyCode (
 }
 
 // -----------------------------------------------------------------------------
+BOOLEAN
+IsKeyRegistered (
+  IN EFI_KEY_DATA  *RegsiteredData,
+  IN EFI_KEY_DATA  *InputData
+  )
+
+{
+  ASSERT (RegsiteredData != NULL && InputData != NULL);
+
+  if ((RegsiteredData->Key.ScanCode    != InputData->Key.ScanCode) ||
+      (RegsiteredData->Key.UnicodeChar != InputData->Key.UnicodeChar))
+  {
+    return FALSE;
+  }
+
+  //
+  // Assume KeyShiftState/KeyToggleState = 0 in Registered key data means
+  // these state could be ignored.
+  //
+  if ((RegsiteredData->KeyState.KeyShiftState != 0) &&
+      (RegsiteredData->KeyState.KeyShiftState != InputData->KeyState.KeyShiftState))
+  {
+    return FALSE;
+  }
+
+  if ((RegsiteredData->KeyState.KeyToggleState != 0) &&
+      (RegsiteredData->KeyState.KeyToggleState != InputData->KeyState.KeyToggleState))
+  {
+    return FALSE;
+  }
+
+  return TRUE;
+}
+
+STATIC
+EFI_KEY_STATE
+VirtioKeyboardState (
+  IN VIRTIO_KBD_DEV  *Dev
+  )
+{
+  EFI_KEY_STATE  KeyState;
+
+  // Add key state informations
+  KeyState.KeyShiftState  = EFI_SHIFT_STATE_VALID;
+  KeyState.KeyToggleState = EFI_TOGGLE_STATE_VALID;
+
+  // Shift key modifier
+  if (Dev->KeyActive[KEY_LEFTSHIFT]) {
+    KeyState.KeyShiftState |= EFI_LEFT_SHIFT_PRESSED;
+  }
+
+  if (Dev->KeyActive[KEY_RIGHTSHIFT]) {
+    KeyState.KeyShiftState |= EFI_RIGHT_SHIFT_PRESSED;
+  }
+
+  // Ctrl key modifier
+  if (Dev->KeyActive[KEY_LEFTCTRL]) {
+    KeyState.KeyShiftState |= EFI_LEFT_CONTROL_PRESSED;
+  }
+
+  if (Dev->KeyActive[KEY_RIGHTCTRL]) {
+    KeyState.KeyShiftState |= EFI_RIGHT_CONTROL_PRESSED;
+  }
+
+  // ALt key modifier
+  if (Dev->KeyActive[KEY_LEFTALT]) {
+    KeyState.KeyShiftState |= EFI_LEFT_ALT_PRESSED;
+  }
+
+  if (Dev->KeyActive[KEY_RIGHTALT]) {
+    KeyState.KeyShiftState |= EFI_RIGHT_ALT_PRESSED;
+  }
+
+  return KeyState;
+}
+
+// BDS registers boot hotkeys through SimpleTextInputEx. Take a snapshot
+// before calling out, as a handler can unregister itself.
+STATIC
+VOID
+VirtioKeyboardNotify (
+  IN VIRTIO_KBD_DEV  *Dev
+  )
+{
+  EFI_KEY_DATA             Data;
+  LIST_ENTRY               *Link;
+  VIRTIO_KBD_IN_EX_NOTIFY  *Entry;
+  EFI_KEY_NOTIFY_FUNCTION  *Handlers;
+  UINTN                    Count;
+  UINTN                    Index;
+  EFI_TPL                  OldTpl;
+
+  Data.Key      = Dev->LastKey;
+  Data.KeyState = VirtioKeyboardState (Dev);
+  OldTpl        = gBS->RaiseTPL (TPL_NOTIFY);
+  Count         = 0;
+  BASE_LIST_FOR_EACH (Link, &Dev->NotifyList) {
+    Entry = CR (Link, VIRTIO_KBD_IN_EX_NOTIFY, NotifyEntry, VIRTIO_KBD_SIG);
+    if (IsKeyRegistered (&Entry->KeyData, &Data)) {
+      Count++;
+    }
+  }
+
+  Handlers = (Count == 0) ? NULL : AllocatePool (Count * sizeof (*Handlers));
+  if (Handlers != NULL) {
+    Index = 0;
+    BASE_LIST_FOR_EACH (Link, &Dev->NotifyList) {
+      Entry = CR (Link, VIRTIO_KBD_IN_EX_NOTIFY, NotifyEntry, VIRTIO_KBD_SIG);
+      if (IsKeyRegistered (&Entry->KeyData, &Data)) {
+        Handlers[Index++] = Entry->KeyNotificationFn;
+      }
+    }
+  }
+
+  gBS->RestoreTPL (OldTpl);
+  if (Handlers != NULL) {
+    for (Index = 0; Index < Count; Index++) {
+      Handlers[Index] (&Data);
+    }
+
+    FreePool (Handlers);
+  }
+}
+
 // Main function processing virtio keyboard events
 STATIC
 VOID
@@ -605,6 +741,9 @@ VirtioKeyboardGetDeviceData (
     // Dev->LastKey.UnicodeChar = CHAR_NULL;
 
     CopyMem (&Event, Data, sizeof (Event));
+    if ((Event.Type == EV_KEY) && (Event.Code >= MAX_KEYBOARD_CODE)) {
+      continue;
+    }
 
     OldTpl = gBS->RaiseTPL (TPL_NOTIFY);
     switch (Event.Type) {
@@ -639,6 +778,10 @@ VirtioKeyboardGetDeviceData (
     }
 
     gBS->RestoreTPL (OldTpl);
+    if ((Event.Type == EV_KEY) && (Event.Value == KEY_PRESSED)) {
+      VirtioKeyboardNotify (Dev);
+      return;
+    }
   }
 }
 
@@ -746,36 +889,7 @@ VirtioKeyboardReadKeyStrokeEx (
     return EFI_DEVICE_ERROR;
   }
 
-  // Add key state informations
-  KeyState.KeyShiftState  = EFI_SHIFT_STATE_VALID;
-  KeyState.KeyToggleState = EFI_TOGGLE_STATE_VALID;
-
-  // Shift key modifier
-  if (Dev->KeyActive[KEY_LEFTSHIFT]) {
-    KeyState.KeyShiftState |= EFI_LEFT_SHIFT_PRESSED;
-  }
-
-  if (Dev->KeyActive[KEY_RIGHTSHIFT]) {
-    KeyState.KeyShiftState |= EFI_RIGHT_SHIFT_PRESSED;
-  }
-
-  // Ctrl key modifier
-  if (Dev->KeyActive[KEY_LEFTCTRL]) {
-    KeyState.KeyShiftState |= EFI_LEFT_CONTROL_PRESSED;
-  }
-
-  if (Dev->KeyActive[KEY_RIGHTCTRL]) {
-    KeyState.KeyShiftState |= EFI_RIGHT_CONTROL_PRESSED;
-  }
-
-  // ALt key modifier
-  if (Dev->KeyActive[KEY_LEFTALT]) {
-    KeyState.KeyShiftState |= EFI_LEFT_ALT_PRESSED;
-  }
-
-  if (Dev->KeyActive[KEY_RIGHTALT]) {
-    KeyState.KeyShiftState |= EFI_RIGHT_ALT_PRESSED;
-  }
+  KeyState = VirtioKeyboardState (Dev);
 
   // Return value only when there is no failure
   KeyData->Key      = Key;
@@ -813,40 +927,6 @@ VirtioKeyboardSetState (
   }
 
   return EFI_SUCCESS;
-}
-
-BOOLEAN
-IsKeyRegistered (
-  IN EFI_KEY_DATA  *RegsiteredData,
-  IN EFI_KEY_DATA  *InputData
-  )
-
-{
-  ASSERT (RegsiteredData != NULL && InputData != NULL);
-
-  if ((RegsiteredData->Key.ScanCode    != InputData->Key.ScanCode) ||
-      (RegsiteredData->Key.UnicodeChar != InputData->Key.UnicodeChar))
-  {
-    return FALSE;
-  }
-
-  //
-  // Assume KeyShiftState/KeyToggleState = 0 in Registered key data means
-  // these state could be ignored.
-  //
-  if ((RegsiteredData->KeyState.KeyShiftState != 0) &&
-      (RegsiteredData->KeyState.KeyShiftState != InputData->KeyState.KeyShiftState))
-  {
-    return FALSE;
-  }
-
-  if ((RegsiteredData->KeyState.KeyToggleState != 0) &&
-      (RegsiteredData->KeyState.KeyToggleState != InputData->KeyState.KeyToggleState))
-  {
-    return FALSE;
-  }
-
-  return TRUE;
 }
 
 // -----------------------------------------------------------------------------
@@ -1241,6 +1321,21 @@ VirtioKeyboardBindingSupported (
   DEBUG ((DEBUG_INFO, "%a:%d: 0x%x\n", __func__, __LINE__, VirtIo->SubSystemDeviceId));
   if (VirtIo->SubSystemDeviceId != VIRTIO_SUBSYSTEM_INPUT) {
     Status = EFI_UNSUPPORTED;
+  } else {
+    UINT8  Size;
+    UINT8  Keys;
+
+    // Request the EV_KEY bitmap. KEY_ENTER (28) separates keyboards from
+    // absolute tablets that advertise only buttons in the same subsystem.
+    if (EFI_ERROR (VirtIo->WriteDevice (VirtIo, 0, 1, 0x11)) ||
+        EFI_ERROR (VirtIo->WriteDevice (VirtIo, 1, 1, EV_KEY)) ||
+        EFI_ERROR (VirtIo->ReadDevice (VirtIo, 2, 1, 1, &Size)) ||
+        (Size < 4) ||
+        EFI_ERROR (VirtIo->ReadDevice (VirtIo, 8 + 3, 1, 1, &Keys)) ||
+        ((Keys & BIT4) == 0))
+    {
+      Status = EFI_UNSUPPORTED;
+    }
   }
 
   //
