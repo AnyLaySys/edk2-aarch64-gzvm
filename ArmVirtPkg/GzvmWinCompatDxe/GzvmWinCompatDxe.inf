@@ -1,0 +1,50 @@
+## @file
+#  Dynamic Windows ARM64 compatibility DXE driver for MT6991 GenieZone (GZVM):
+#   - Scans ntoskrnl.exe at ExitBootServices() for MSR ICC_SGI1R_EL1, Xt
+#     (0xD518CBA0..0xD518CBBF) and injects leaf-safe AArch64 branch trampolines
+#     into executable PE section padding to split IRM=1 broadcasts into
+#     directed TargetList SGIs (no hardcoded kernel offsets; 100% no-op on Linux).
+#   - Optional ACPI Parking Protocol v1 (-DGZVM_PARKING) to bypass GenieZone
+#     PSCI CPU_ON non-zero context_id rejection.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = GzvmWinCompatDxe
+  FILE_GUID      = 7b4c92e1-51a8-4d30-9f6a-2c8e14b0d739
+  MODULE_TYPE    = DXE_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = GzvmWinCompatEntry
+
+[Sources]
+  GzvmWinCompatDxe.c
+  ParkingStub.S
+  PmuTrapStub.S
+  PsciHandoffStub.S
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  SerialPortLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gEfiAcpiSdtProtocolGuid
+
+[Guids]
+  gEfiEventReadyToBootGuid
+  gEfiEventBeforeExitBootServicesGuid
+  gEfiEventExitBootServicesGuid
+
+[Depex]
+  TRUE

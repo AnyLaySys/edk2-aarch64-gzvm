@@ -25,6 +25,8 @@
   DEFINE GZVM_WIN26100           = FALSE
   DEFINE GZVM_LPI                = FALSE
   DEFINE GZVM_SECONDARY          = FALSE
+  DEFINE GZVM_PARKING            = FALSE
+  DEFINE GZVM_SGI_DRY_RUN        = FALSE
   DEFINE GZVM_RTC_MINUTES        = 0
 !if $(CROSVM_FIRMWARE) == TRUE
   PLATFORM_NAME                  = ArmVirtGzvmCrosvm
@@ -578,6 +580,16 @@
   # Advertise crosvm's ACPI reset/S5 registers (PcdPmResetBase=0 on qemu).
   #
   ArmVirtPkg/PmResetDxe/PmResetDxe.inf
+  ArmVirtPkg/GzvmWinCompatDxe/GzvmWinCompatDxe.inf {
+    <BuildOptions>
+!if $(GZVM_PARKING) == TRUE && $(GZVM_SGI_DRY_RUN) == TRUE
+      GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_PARKING -DGZVM_SGI_DRY_RUN
+!elseif $(GZVM_PARKING) == TRUE
+      GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_PARKING
+!elseif $(GZVM_SGI_DRY_RUN) == TRUE
+      GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_SGI_DRY_RUN
+!endif
+  }
 !if $(GZVM_SECONDARY) == TRUE
 !if $(GZVM_WIN26100) == TRUE
   ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf {

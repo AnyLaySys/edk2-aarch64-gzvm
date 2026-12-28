@@ -31,12 +31,18 @@ esac
 
 # Optional lab firmware. Keep the default QEMU image unchanged.
 WIN_ARGS=()
+if [[ "${GZVM_PARKING:-}" == "TRUE" ]]; then
+  WIN_ARGS+=(-D GZVM_PARKING=TRUE)
+fi
+if [[ "${GZVM_SGI_DRY_RUN:-}" == "TRUE" ]]; then
+  WIN_ARGS+=(-D GZVM_SGI_DRY_RUN=TRUE)
+fi
 if [[ -n "${GZVM_WIN26100_PMU:-}" ]]; then
   mkdir -p Build/GzvmCompat
   data=Build/GzvmCompat/Win26100Data.h
   GZVM_IDLE_HINT=FALSE python3 ArmVirtPkg/GzvmSecondaryDxe/generate.py "$GZVM_WIN26100_PMU" "$TOOLCHAIN" > "$data.tmp"
   mv "$data.tmp" "$data"
-  WIN_ARGS=(-D GZVM_SECONDARY=TRUE -D GZVM_WIN26100=TRUE)
+  WIN_ARGS+=(-D GZVM_SECONDARY=TRUE -D GZVM_WIN26100=TRUE)
 fi
 
 

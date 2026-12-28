@@ -159,6 +159,7 @@ READ_LOCK_STATUS   = TRUE
   !include DynamicTablesPkg/DynamicTables.fdf.inc
   INF ArmVirtPkg/KvmtoolCfgMgrDxe/ConfigurationManagerDxe.inf
   INF ArmVirtPkg/PmResetDxe/PmResetDxe.inf
+  INF ArmVirtPkg/GzvmWinCompatDxe/GzvmWinCompatDxe.inf
 !if $(GZVM_SECONDARY) == TRUE
   INF ArmVirtPkg/GzvmSecondaryDxe/GzvmSecondaryDxe.inf
 !endif
