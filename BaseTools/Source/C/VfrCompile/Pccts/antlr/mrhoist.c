@@ -2201,8 +2201,7 @@ int MR_offsetFromRule(n)
 
 #define ruleNameMax 50
 
-static char ruleNameStatic1[ruleNameMax];
-static char ruleNameStatic2[ruleNameMax+10];
+static char ruleNameStatic2[ruleNameMax + 3 * sizeof(unsigned) + 2];
 
 #ifdef __USE_PROTOS
 char * MR_ruleNamePlusOffset(Node *n)
@@ -2213,11 +2212,10 @@ char * MR_ruleNamePlusOffset(n)
 {
     int     offset=MR_offsetFromRule(n);
 
-    strncpy(ruleNameStatic1,n->rname,ruleNameMax);
     if (offset < 0) {
-      sprintf(ruleNameStatic2,"%s/?",ruleNameStatic1);
+      sprintf(ruleNameStatic2,"%.*s/?",ruleNameMax,n->rname);
     } else {
-      sprintf(ruleNameStatic2,"%s/%d",ruleNameStatic1,offset+1);
+      sprintf(ruleNameStatic2,"%.*s/%u",ruleNameMax,n->rname,(unsigned)offset+1U);
     };
     return ruleNameStatic2;
 }
