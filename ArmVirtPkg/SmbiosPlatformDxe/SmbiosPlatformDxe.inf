@@ -19,6 +19,7 @@
   SmbiosPlatformDxe.c
 
 [Packages]
+  OvmfPkg/OvmfPkg.dec
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
   ArmPlatformPkg/ArmPlatformPkg.dec
@@ -27,6 +28,7 @@
   EmbeddedPkg/EmbeddedPkg.dec
 
 [LibraryClasses]
+  QemuFwCfgLib
   ArmLib
   ArmGenericTimerCounterLib
   UefiBootServicesTableLib

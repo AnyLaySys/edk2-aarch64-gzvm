@@ -26,6 +26,7 @@
 #include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PrintLib.h>
+#include <Library/QemuFwCfgLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiDriverEntryPoint.h>
 #include <Library/UefiLib.h>
@@ -244,7 +245,7 @@ SMBIOS_TABLE_TYPE4 mProcessorInfoType4 = {
     0,                    // ThreadCount2;
 };
 
-CHAR8 mProcessorVersion[128] = "GZVM vCPU";
+CHAR8 mProcessorVersion[128] = "MediaTek ARM64";
 
 CHAR8 *mProcessorInfoType4Strings[] = {
     "BUILTIN", "MediaTek", mProcessorVersion, NULL
@@ -689,6 +690,37 @@ OverrideFromChosenNode (
   DEBUG ((DEBUG_INFO, "%a: %a = \"%a\"\n", __func__, PropertyName, Buffer));
 }
 
+// ALS supplies the host platform code. An explicit FDT override still wins.
+STATIC
+VOID
+ReadHostSoc (VOID)
+{
+  FIRMWARE_CONFIG_ITEM  Item;
+  UINTN                 Size;
+  CHAR8                 Model[7];
+  UINTN                 Index;
+
+  if (EFI_ERROR (QemuFwCfgFindFile ("opt/als/soc", &Item, &Size)) ||
+      (Size != sizeof (Model) - 1)) {
+    return;
+  }
+
+  QemuFwCfgSelectItem (Item);
+  QemuFwCfgReadBytes (Size, Model);
+  Model[Size] = 0;
+  if ((Model[0] != 'M') || (Model[1] != 'T')) {
+    return;
+  }
+
+  for (Index = 2; Index < Size; Index++) {
+    if ((Model[Index] < '0') || (Model[Index] > '9')) {
+      return;
+    }
+  }
+
+  AsciiSPrint (mProcessorVersion, sizeof (mProcessorVersion), "MediaTek %a", Model);
+}
+
 EFI_STATUS
 EFIAPI
 SmbiosPlatformDriverEntryPoint(
@@ -707,6 +739,7 @@ SmbiosPlatformDriverEntryPoint(
                   );
   ASSERT_EFI_ERROR (Status);
 
+  ReadHostSoc ();
   // SMBIOS identity supplied by crosvm/DroidVM via FDT /chosen.
   OverrideFromChosenNode (
       FdtClient, "droidvm,smbios-processor-version",
