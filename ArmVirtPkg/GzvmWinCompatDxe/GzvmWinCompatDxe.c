@@ -34,6 +34,8 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/AcpiSystemDescriptionTable.h>
+#include <Protocol/AcpiTable.h>
+#include <Library/QemuFwCfgLib.h>
 
 #define MAX_GZVM_CPUS         16
 #define MAX_LOADER_REGIONS    64
@@ -228,7 +230,6 @@ EncodeArm64BranchLink (
   return TRUE;
 }
 
-#ifdef GZVM_PARKING
 STATIC
 VOID
 UpdateAcpiChecksum (
@@ -238,7 +239,127 @@ UpdateAcpiChecksum (
   Hdr->Checksum = 0;
   Hdr->Checksum = CalculateCheckSum8 ((CONST UINT8 *)Hdr, Hdr->Length);
 }
-#endif
+
+// The GZVM configuration manager builds MADT from DT and does not
+// forward QEMU's ACPI tables. Only describe the measured MT6991 layout.
+typedef EFI_ACPI_6_5_PPTT_STRUCTURE_CACHE      GZ_CACHE;
+typedef EFI_ACPI_6_5_PPTT_STRUCTURE_PROCESSOR  GZ_PROCESSOR;
+
+typedef struct {
+  GZ_PROCESSOR  Cpu;
+  UINT32        Private[2];
+  GZ_CACHE      Data;
+  GZ_CACHE      Instruction;
+  GZ_CACHE      L2;
+} GZ_CORE;
+
+typedef struct {
+  EFI_ACPI_DESCRIPTION_HEADER  Header;
+  GZ_PROCESSOR                 Package;
+  UINT32                       Shared;
+  GZ_CACHE                     L3;
+  GZ_CORE                      Core[8];
+} GZ_PPTT;
+
+STATIC
+VOID
+InitCache (
+  OUT GZ_CACHE  *Cache,
+  IN  UINT32    Size,
+  IN  UINT8     Ways,
+  IN  UINT8     Type,
+  IN  UINT32    Next,
+  IN  UINT32    Id
+  )
+{
+  Cache->Type                     = EFI_ACPI_6_5_PPTT_TYPE_CACHE;
+  Cache->Length                   = sizeof (*Cache);
+  Cache->Flags.SizePropertyValid  = 1;
+  Cache->Flags.NumberOfSetsValid  = 1;
+  Cache->Flags.AssociativityValid = 1;
+  Cache->Flags.CacheTypeValid     = 1;
+  Cache->Flags.LineSizeValid      = 1;
+  Cache->Flags.CacheIdValid       = 1;
+  Cache->NextLevelOfCache         = Next;
+  Cache->Size                     = Size;
+  Cache->NumberOfSets             = Size / (Ways * 64);
+  Cache->Associativity            = Ways;
+  Cache->Attributes.CacheType     = Type;
+  Cache->LineSize                 = 64;
+  Cache->CacheId                  = Id;
+}
+
+STATIC
+VOID
+InstallMt6991Topology (
+  IN EFI_ACPI_DESCRIPTION_HEADER  *Madt
+  )
+{
+  EFI_ACPI_TABLE_PROTOCOL  *Acpi;
+  FIRMWARE_CONFIG_ITEM     Item;
+  UINTN                    Size;
+  UINTN                    Key;
+  UINTN                    Index;
+  CHAR8                    Model[6];
+  GZ_PPTT                  Table;
+  EFI_STATUS               Status;
+
+  if ((mCpuCount == 0) || (mCpuCount > ARRAY_SIZE (Table.Core)) ||
+      EFI_ERROR (QemuFwCfgFindFile ("opt/als/soc", &Item, &Size)) ||
+      (Size != sizeof (Model))) {
+    return;
+  }
+
+  QemuFwCfgSelectItem (Item);
+  QemuFwCfgReadBytes (Size, Model);
+  if ((CompareMem (Model, "MT6991", Size) != 0) ||
+      EFI_ERROR (gBS->LocateProtocol (&gEfiAcpiTableProtocolGuid, NULL, (VOID **)&Acpi))) {
+    return;
+  }
+
+  ZeroMem (&Table, sizeof (Table));
+  CopyMem (&Table.Header, Madt, sizeof (Table.Header));
+  Table.Header.Signature  = EFI_ACPI_6_5_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_STRUCTURE_SIGNATURE;
+  Table.Header.Revision   = EFI_ACPI_6_5_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_REVISION;
+  Table.Header.Length     = OFFSET_OF (GZ_PPTT, Core) + mCpuCount * sizeof (GZ_CORE);
+  Table.Header.OemTableId = SIGNATURE_64 ('A','L','S','P','P','T','T',' ');
+  Table.Package.Length = sizeof (GZ_PROCESSOR) + sizeof (UINT32);
+  Table.Package.Flags.PhysicalPackage = 1;
+  Table.Package.NumberOfPrivateResources = 1;
+  Table.Shared = OFFSET_OF (GZ_PPTT, L3);
+  InitCache (&Table.L3, 12 * SIZE_1MB, 12, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED, 0, 1);
+
+  for (Index = 0; Index < mCpuCount; Index++) {
+    GZ_CORE  *Core = &Table.Core[Index];
+    UINT32   Base  = OFFSET_OF (GZ_PPTT, Core) + Index * sizeof (*Core);
+    UINT32   L2    = Base + OFFSET_OF (GZ_CORE, L2);
+    UINT32   Id    = 2 + Index * 3;
+
+    // Cache geometry follows initial vCPU placement, not MADT enumeration order.
+    if (mCpus[Index].AcpiUid != Index) {
+      return;
+    }
+
+    Core->Cpu.Length = sizeof (GZ_PROCESSOR) + sizeof (Core->Private);
+    Core->Cpu.Flags.AcpiProcessorIdValid = 1;
+    Core->Cpu.Flags.NodeIsALeaf = 1;
+    Core->Cpu.Parent = OFFSET_OF (GZ_PPTT, Package);
+    Core->Cpu.AcpiProcessorId = mCpus[Index].AcpiUid;
+    Core->Cpu.NumberOfPrivateResources = 2;
+    Core->Private[0] = Base + OFFSET_OF (GZ_CORE, Data);
+    Core->Private[1] = Base + OFFSET_OF (GZ_CORE, Instruction);
+    InitCache (&Core->Data, SIZE_64KB, 4, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_DATA, L2, Id);
+    InitCache (&Core->Instruction, SIZE_64KB, 4, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_INSTRUCTION, L2, Id + 1);
+    InitCache (&Core->L2, (Index < 4) ? SIZE_512KB : ((Index < 7) ? SIZE_1MB : SIZE_2MB),
+               8, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED, Table.Shared, Id + 2);
+  }
+
+  UpdateAcpiChecksum (&Table.Header);
+  Status = Acpi->InstallAcpiTable (Acpi, &Table, Table.Header.Length, &Key);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_WARN, "GZVM: PPTT install failed: %r\n", Status));
+  }
+}
 
 /**
   Inspect MADT (and optionally configure ACPI Parking Protocol v1 in FADT/MADT).
@@ -264,6 +385,8 @@ OnReadyToBoot (
   UINT8                                                *Ptr;
   UINT8                                                *End;
 
+  BOOLEAN  NeedPptt = TRUE;
+
   gBS->CloseEvent (Event);
 
   Status = gBS->LocateProtocol (&gEfiAcpiSdtProtocolGuid, NULL, (VOID **)&Sdt);
@@ -277,6 +400,9 @@ OnReadyToBoot (
       Fadt = (EFI_ACPI_6_5_FIXED_ACPI_DESCRIPTION_TABLE *)Table;
     } else
 #endif
+    if (Table->Signature == EFI_ACPI_6_5_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_STRUCTURE_SIGNATURE) {
+      NeedPptt = FALSE;
+    }
     if (Table->Signature == EFI_ACPI_6_5_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE) {
       Madt = (EFI_ACPI_6_5_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER *)Table;
     }
@@ -452,6 +578,9 @@ OnReadyToBoot (
     }
   }
 #endif
+  if (NeedPptt && (Ptr == End)) {
+    InstallMt6991Topology (&Madt->Header);
+  }
 }
 
 /**

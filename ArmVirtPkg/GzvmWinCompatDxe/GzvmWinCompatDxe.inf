@@ -25,10 +25,12 @@
   PsciHandoffStub.S
 
 [Packages]
+  OvmfPkg/OvmfPkg.dec
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
 
 [LibraryClasses]
+  QemuFwCfgLib
   BaseLib
   BaseMemoryLib
   CacheMaintenanceLib
@@ -39,6 +41,7 @@
   UefiLib
 
 [Protocols]
+  gEfiAcpiTableProtocolGuid
   gEfiAcpiSdtProtocolGuid
 
 [Guids]

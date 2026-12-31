@@ -481,6 +481,36 @@ EstimateCpuFrequencyMHz (
   return (UINT32)FreqMHz;
 }
 
+// The boot PMU sample is a current rate, not a hardware maximum.
+STATIC
+UINT16
+HostMaxMHz (VOID)
+{
+  FIRMWARE_CONFIG_ITEM  Item;
+  UINTN                 Size;
+  UINTN                 Index;
+  UINT32                Value;
+  CHAR8                 Digits[5];
+
+  if (EFI_ERROR (QemuFwCfgFindFile ("opt/als/max-mhz", &Item, &Size)) ||
+      (Size < 3) || (Size > sizeof (Digits))) {
+    return 0;
+  }
+
+  QemuFwCfgSelectItem (Item);
+  QemuFwCfgReadBytes (Size, Digits);
+  Value = 0;
+  for (Index = 0; Index < Size; Index++) {
+    if ((Digits[Index] < '0') || (Digits[Index] > '9')) {
+      return 0;
+    }
+
+    Value = Value * 10 + (Digits[Index] - '0');
+  }
+
+  return ((Value >= 100) && (Value <= 10000)) ? (UINT16)Value : 0;
+}
+
 STATIC
 VOID
 LogCpuInfo(
@@ -504,15 +534,24 @@ LogCpuInfo(
 
   if (Count != 0) {
     DEBUG((DEBUG_INFO, "%a: Found %u CPU nodes\n", __func__, Count));
-    mProcessorInfoType4.CoreCount = Count;
-    mProcessorInfoType4.EnabledCoreCount = Count;
+    // GZVM exposes one hardware thread per virtual core.
+    mProcessorInfoType4.CoreCount        = (UINT8)MIN (Count, 255);
+    mProcessorInfoType4.EnabledCoreCount = mProcessorInfoType4.CoreCount;
+    mProcessorInfoType4.ThreadCount      = mProcessorInfoType4.CoreCount;
+    mProcessorInfoType4.CoreCount2        = (UINT16)Count;
+    mProcessorInfoType4.EnabledCoreCount2 = (UINT16)Count;
+    mProcessorInfoType4.ThreadCount2      = (UINT16)Count;
   }
 
+  mProcessorInfoType4.MaxSpeed = HostMaxMHz ();
   FreqMHz = EstimateCpuFrequencyMHz ();
+  if ((mProcessorInfoType4.MaxSpeed != 0) && (FreqMHz > mProcessorInfoType4.MaxSpeed)) {
+    FreqMHz = 0;
+  }
+
+  mProcessorInfoType4.CurrentSpeed = (UINT16)FreqMHz;
   if (FreqMHz != 0) {
     DEBUG ((DEBUG_INFO, "%a: Estimated CPU frequency: %u MHz\n", __func__, FreqMHz));
-    mProcessorInfoType4.CurrentSpeed = (UINT16)FreqMHz;
-    mProcessorInfoType4.MaxSpeed     = (UINT16)FreqMHz;
   }
 
   LogSmbiosData(
