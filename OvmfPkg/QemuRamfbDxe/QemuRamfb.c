@@ -18,6 +18,7 @@
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/QemuFwCfgLib.h>
+#include <Library/PcdLib.h>
 
 #include <Guid/QemuRamfb.h>
 
@@ -64,6 +65,65 @@ STATIC EFI_GRAPHICS_OUTPUT_MODE_INFORMATION  mQemuRamfbModeInfo[] = {
     1200, // VerticalResolution
   }
 };
+
+//
+// ALS supplies two four-digit decimal dimensions, without a trailing NUL.
+// Keep the standard RAMFB mode and allocation if the hint is missing or bad.
+//
+STATIC
+VOID
+SelectBootResolution (
+  VOID
+  )
+{
+  FIRMWARE_CONFIG_ITEM  Item;
+  UINTN                 Size;
+  UINTN                 Index;
+  UINT32                Width;
+  UINT32                Height;
+  UINT32                OldWidth;
+  CHAR8                 Digits[8];
+
+  if (EFI_ERROR (QemuFwCfgFindFile ("opt/als/ramfb-size", &Item, &Size)) ||
+      (Size != sizeof (Digits)))
+  {
+    return;
+  }
+
+  QemuFwCfgSelectItem (Item);
+  QemuFwCfgReadBytes (Size, Digits);
+  Width  = 0;
+  Height = 0;
+  for (Index = 0; Index < 4; Index++) {
+    if ((Digits[Index] < '0') || (Digits[Index] > '9') ||
+        (Digits[Index + 4] < '0') || (Digits[Index + 4] > '9'))
+    {
+      return;
+    }
+
+    Width  = Width * 10 + Digits[Index] - '0';
+    Height = Height * 10 + Digits[Index + 4] - '0';
+  }
+
+  if ((Width < 640) || (Width > 4096) ||
+      (Height < 480) || (Height > 2160))
+  {
+    return;
+  }
+
+  OldWidth = PcdGet32 (PcdVideoHorizontalResolution);
+  if (RETURN_ERROR (PcdSet32S (PcdVideoHorizontalResolution, Width))) {
+    return;
+  }
+
+  if (RETURN_ERROR (PcdSet32S (PcdVideoVerticalResolution, Height))) {
+    PcdSet32S (PcdVideoHorizontalResolution, OldWidth);
+    return;
+  }
+
+  mQemuRamfbModeInfo[3].HorizontalResolution = Width;
+  mQemuRamfbModeInfo[3].VerticalResolution   = Height;
+}
 
 STATIC EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE  mQemuRamfbMode = {
   ARRAY_SIZE (mQemuRamfbModeInfo),                // MaxMode
@@ -280,6 +340,7 @@ InitializeQemuRamfb (
     return EFI_PROTOCOL_ERROR;
   }
 
+  SelectBootResolution ();
   MaxFbSize = 0;
   for (Index = 0; Index < ARRAY_SIZE (mQemuRamfbModeInfo); Index++) {
     mQemuRamfbModeInfo[Index].PixelsPerScanLine =
@@ -322,8 +383,7 @@ InitializeQemuRamfb (
   mQemuRamfbMode.FrameBufferBase = FbBase;
 
   //
-  // 1280 x 800: a usable default for Windows BasicDisplay and a 16:10
-  // tablet panel.  1920 x 1200 remains available for mode changes.
+  // Mode 3 follows the requested Windows boot geometry, defaulting to 1280x800.
   //
   QemuRamfbGraphicsOutputSetMode (&mQemuRamfbGraphicsOutput, 3);
 

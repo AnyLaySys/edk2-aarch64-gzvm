@@ -35,6 +35,11 @@
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   QemuFwCfgLib
+  PcdLib
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdVideoHorizontalResolution
+  gEfiMdeModulePkgTokenSpaceGuid.PcdVideoVerticalResolution
 
 [Protocols]
   gEfiGraphicsOutputProtocolGuid                ## PRODUCES
