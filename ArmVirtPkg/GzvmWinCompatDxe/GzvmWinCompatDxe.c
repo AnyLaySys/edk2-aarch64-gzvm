@@ -350,8 +350,10 @@ InstallMt6991Topology (
     Core->Private[1] = Base + OFFSET_OF (GZ_CORE, Instruction);
     InitCache (&Core->Data, SIZE_64KB, 4, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_DATA, L2, Id);
     InitCache (&Core->Instruction, SIZE_64KB, 4, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_INSTRUCTION, L2, Id + 1);
+    // ACPI 6.5 section 5.2.30.2: private lists end at the boundary
+    // of a processor node. Only the package may reference shared L3.
     InitCache (&Core->L2, (Index < 4) ? SIZE_512KB : ((Index < 7) ? SIZE_1MB : SIZE_2MB),
-               8, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED, Table.Shared, Id + 2);
+               8, EFI_ACPI_6_5_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED, 0, Id + 2);
   }
 
   UpdateAcpiChecksum (&Table.Header);
