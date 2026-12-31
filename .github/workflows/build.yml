@@ -22,10 +22,7 @@ jobs:
         show-progress: false
         submodules: recursive
     - name: 编译
-      run: |
-        mkdir -p Conf
-        make -C BaseTools && . edksetup.sh && GCC5_AARCH64_PREFIX=aarch64-linux-gnu- build -a AARCH64 -t GCC5 -b RELEASE -p ArmVirtPkg/ArmVirtGzvm.dsc
-        cp Build/ArmVirtGzvm-AArch64/RELEASE_GCC5/FV/EDK2-AARCH64-GZVM.fd Build/ArmVirtGzvm-AArch64/RELEASE_GCC5/FV/edk2-aarch64-gzvm.fd
+      run: bash ./make.sh RELEASE
     - name: 上传
       uses: actions/upload-artifact@v7
       with:
