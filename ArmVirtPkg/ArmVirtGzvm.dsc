@@ -541,7 +541,10 @@
   # has no fw_cfg ramfb); it is a no-op when the node is absent (qemu-gzvm).
   ArmVirtPkg/SimpleFbDxe/SimpleFbDxe.inf
   OvmfPkg/QemuRamfbDxe/QemuRamfbDxe.inf
-  OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
+  OvmfPkg/VirtioGpuDxe/VirtioGpu.inf {
+    <BuildOptions>
+      GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_RAMFB_BOOT
+  }
   OvmfPkg/PlatformDxe/Platform.inf
 
   !include OvmfPkg/Include/Dsc/UsbComponents.dsc.inc

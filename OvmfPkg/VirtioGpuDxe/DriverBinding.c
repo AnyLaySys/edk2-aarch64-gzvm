@@ -12,6 +12,9 @@
 #include <Library/DevicePathLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PrintLib.h>
+#ifdef GZVM_RAMFB_BOOT
+#include <Library/QemuFwCfgLib.h>
+#endif
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Protocol/ComponentName2.h>
@@ -564,6 +567,19 @@ VirtioGpuDriverBindingSupported (
 {
   EFI_STATUS              Status;
   VIRTIO_DEVICE_PROTOCOL  *VirtIo;
+
+#ifdef GZVM_RAMFB_BOOT
+  FIRMWARE_CONFIG_ITEM  Item;
+  UINTN                 Size;
+
+  //
+  // Prefer the linear boot framebuffer when provided. A second, BltOnly
+  // GOP would lose its scanout when virtio resets at ExitBootServices.
+  //
+  if (!EFI_ERROR (QemuFwCfgFindFile ("etc/ramfb", &Item, &Size))) {
+    return EFI_UNSUPPORTED;
+  }
+#endif
 
   //
   // - If RemainingDevicePath is NULL: the caller is interested in creating all

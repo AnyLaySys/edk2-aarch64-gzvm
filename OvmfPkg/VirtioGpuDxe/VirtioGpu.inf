@@ -39,6 +39,9 @@
   UefiLib
   VirtioLib
 
+[LibraryClasses.AARCH64]
+  QemuFwCfgLib
+
 [Protocols]
   gEfiDevicePathProtocolGuid     ## TO_START ## BY_START
   gEfiGraphicsOutputProtocolGuid ## BY_START
