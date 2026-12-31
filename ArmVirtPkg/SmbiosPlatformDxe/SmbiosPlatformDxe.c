@@ -431,7 +431,7 @@ EstimateCpuFrequencyMHz (
   UINT64  StartTicks, EndTicks, WaitTicks;
   UINT64  StartCycles, EndCycles;
   UINT64  DeltaTicks, DeltaCycles;
-  UINT64  PmcrVal, FreqMHz, Dfr0, CntFreq;
+  UINT64  PmcrVal, Enabled, FreqMHz, Dfr0, CntFreq;
 
   CntFreq = ArmGenericTimerGetTimerFreq ();
   if (CntFreq == 0) {
@@ -439,15 +439,30 @@ EstimateCpuFrequencyMHz (
   }
 
   asm volatile ("mrs %0, id_aa64dfr0_el1" : "=r" (Dfr0));
-  if (((Dfr0 >> 8) & 0xFULL) == 0) {
+  Dfr0 = (Dfr0 >> 8) & 0xFULL;
+  if ((Dfr0 == 0) || (Dfr0 == 0xF)) {
     DEBUG ((DEBUG_INFO, "%a: PMU not available, skipping CPU frequency estimation\n", __func__));
     return 0;
   }
 
   asm volatile ("mrs %0, pmcr_el0" : "=r" (PmcrVal));
-  PmcrVal |= (1ULL << 0) | (1ULL << 2);
-  asm volatile ("msr pmcr_el0, %0" : : "r" (PmcrVal));
-  asm volatile ("msr pmcntenset_el0, %0" : : "r" (1ULL << 31));
+  // Do not reset a live counter or interpret a divided counter as MHz.
+  // A disabled PMU can have other event counters armed. Enabling those
+  // as a side effect of creating an SMBIOS record is unsafe.
+  asm volatile ("mrs %0, pmcntenset_el0" : "=r" (Enabled));
+  if ((((PmcrVal & BIT3) != 0) && ((PmcrVal & BIT6) == 0)) ||
+      (((PmcrVal & BIT0) == 0) && ((Enabled & ~(UINT64)BIT31) != 0))) {
+    return 0;
+  }
+
+  if ((PmcrVal & BIT0) == 0) {
+    asm volatile ("msr pmcr_el0, %0" : : "r" (PmcrVal | BIT0));
+  }
+
+  if ((Enabled & BIT31) == 0) {
+    asm volatile ("msr pmcntenset_el0, %0" : : "r" ((UINT64)BIT31));
+  }
+
   asm volatile ("isb");
 
   WaitTicks = DivU64x32 (CntFreq, 100);
@@ -461,10 +476,24 @@ EstimateCpuFrequencyMHz (
 
   asm volatile ("mrs %0, pmccntr_el0" : "=r" (EndCycles));
 
+  // Restore both enables before any error exit. PMCR.P and PMCR.C
+  // read as zero, so restoring the saved control value has no reset.
+  if ((Enabled & BIT31) == 0) {
+    asm volatile ("msr pmcntenclr_el0, %0" : : "r" ((UINT64)BIT31));
+  }
+
+  if ((PmcrVal & BIT0) == 0) {
+    asm volatile ("msr pmcr_el0, %0" : : "r" (PmcrVal));
+  }
+
+  asm volatile ("isb");
+
   DeltaTicks  = EndTicks  - StartTicks;
   DeltaCycles = EndCycles - StartCycles;
 
-  if (DeltaTicks == 0 || DeltaCycles == 0) {
+  if ((DeltaTicks == 0) || (DeltaCycles == 0) ||
+      (DeltaTicks > (MAX_UINT64 / 1000000ULL)) ||
+      (DeltaCycles > DivU64x64Remainder (MAX_UINT64, CntFreq, NULL))) {
     return 0;
   }
 
