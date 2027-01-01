@@ -32,6 +32,59 @@
 
 #include "SsdtCpuTopologyGenerator.h"
 
+#ifdef GZVM_CPPC
+#include <Library/FdtLib.h>
+#include <Library/HobLib.h>
+
+typedef struct {
+  UINT32    Lowest;
+  UINT32    Domain;
+  UINT32    Highest;
+} GZVM_CPPC_RANGE;
+
+// The presence of the property also indicates that QEMU mapped the MMIO banks.
+STATIC
+BOOLEAN
+GetGzvmCppcRange (
+  IN  UINT32           Count,
+  OUT GZVM_CPPC_RANGE  *Range
+  )
+{
+  VOID          *Hob;
+  CONST VOID    *Fdt;
+  CONST UINT32  *Cells;
+  INT32         Length;
+  UINT32        Id;
+
+  if ((Count == 0) || (Count > 16)) {
+    return FALSE;
+  }
+
+  Hob = GetFirstGuidHob (&gFdtHobGuid);
+  if (Hob == NULL) {
+    return FALSE;
+  }
+
+  Fdt   = (CONST VOID *)*(UINTN *)GET_GUID_HOB_DATA (Hob);
+  Cells = FdtGetProp (Fdt, 0, "gzvm,cppc-domains-khz", &Length);
+  if ((Cells == NULL) || (Length != Count * 3 * sizeof (UINT32))) {
+    return FALSE;
+  }
+
+  // One (minimum kHz, maximum kHz, policy ID) tuple per MMIO bank.
+  for (Id = 0; Id < Count; Id++, Cells += 3) {
+    Range[Id].Lowest  = SwapBytes32 (Cells[0]);
+    Range[Id].Highest = SwapBytes32 (Cells[1]);
+    Range[Id].Domain  = SwapBytes32 (Cells[2]);
+    if ((Range[Id].Lowest < 1000) || (Range[Id].Highest < Range[Id].Lowest)) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+#endif
+
 /** ARM SSDT Cpu Topology Table Generator.
 
 Requirements:
@@ -231,6 +284,11 @@ CreateTopologyFromIntC (
   UINT32                  Index;
   AML_OBJECT_NODE_HANDLE  CpuNode;
 
+#ifdef GZVM_CPPC
+  GZVM_CPPC_RANGE  Ranges[16];
+  BOOLEAN          HasRange;
+#endif
+
   ASSERT (Generator != NULL);
   ASSERT (CfgMgrProtocol != NULL);
   ASSERT (ScopeNode != NULL);
@@ -245,6 +303,10 @@ CreateTopologyFromIntC (
     ASSERT (0);
     return Status;
   }
+
+#ifdef GZVM_CPPC
+  HasRange = GetGzvmCppcRange (GicCInfoCount, Ranges);
+#endif
 
   // For each CM_ARM_GICC_INFO object, create an AML node.
   for (Index = 0; Index < GicCInfoCount; Index++) {
@@ -274,6 +336,54 @@ CreateTopologyFromIntC (
         Status = AmlAddLpiState (1, 1, 1, 0, 0, 0, &Entry, 0, NULL, NULL, "WFI", Lpi);
       }
 
+      if (EFI_ERROR (Status)) {
+        return Status;
+      }
+    }
+#endif
+
+#ifdef GZVM_CPPC
+    // No efficiency knee is supplied by cpufreq. Use the hardware floor.
+    if (HasRange && (GicCInfo[Index].CpcToken == CM_NULL_TOKEN) &&
+        (GicCInfo[Index].PsdToken == CM_NULL_TOKEN))
+    {
+      UINT32           Member;
+      GZVM_CPPC_RANGE  Range = Ranges[Index];
+      UINT64           Base  = 0x090E0000ULL + Index * 0x1000ULL;
+      AML_PSD_INFO     Psd   = {
+        .Revision  = 0,
+        .Domain    = Range.Domain,
+        .CoordType = ACPI_AML_COORD_TYPE_HW_ALL
+      };
+      AML_CPC_INFO     Cpc = {
+        .Revision                             = 3,
+        .HighestPerformanceInteger            = Range.Highest,
+        .NominalPerformanceInteger            = Range.Highest,
+        .LowestNonlinearPerformanceInteger    = Range.Lowest,
+        .LowestPerformanceInteger             = Range.Lowest,
+        .DesiredPerformanceRegister           = { 0, 32, 0, 3, Base },
+        .PerformanceLimitedRegister           = { 0, 32, 0, 3, Base + 12 },
+        // Unspecified wrap time must be encoded as an empty GAS for FxPPM.
+        .CounterWraparoundTimeInteger         = 0,
+        .ReferencePerformanceCounterRegister  = { 0, 64, 0, 4, Base + 32 },
+        .DeliveredPerformanceCounterRegister  = { 0, 64, 0, 4, Base + 40 },
+        .ReferencePerformanceInteger          = Range.Highest,
+        .LowestFrequencyInteger               = Range.Lowest / 1000,
+        .NominalFrequencyInteger              = Range.Highest / 1000
+      };
+
+      for (Member = 0; Member < GicCInfoCount; Member++) {
+        if (Ranges[Member].Domain == Range.Domain) {
+          Psd.NumProc++;
+        }
+      }
+
+      Status = AmlCreatePsdNode (&Psd, CpuNode, NULL);
+      if (EFI_ERROR (Status)) {
+        return Status;
+      }
+
+      Status = AmlCreateCpcNode (&Cpc, CpuNode, NULL);
       if (EFI_ERROR (Status)) {
         return Status;
       }

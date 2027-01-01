@@ -20,6 +20,7 @@
   # arm64 Linux Image header at offset 0 and the FV at offset 0x20000, so
   # crosvm can load it as a KERNEL (positional argument) instead of --bios.
   #
+  DEFINE GZVM_CPPC               = TRUE
   DEFINE GZVM_INPUT              = TRUE
   DEFINE CROSVM_FIRMWARE         = FALSE
   DEFINE GZVM_WIN26100           = FALSE
@@ -141,6 +142,10 @@
   UefiScsiLib|MdePkg/Library/UefiScsiLib/UefiScsiLib.inf
 
 [BuildOptions]
+!if $(GZVM_CPPC) == TRUE && $(CROSVM_FIRMWARE) == FALSE
+  GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_CPPC
+  GCC:*_*_AARCH64_ASLPP_FLAGS = -DGZVM_CPPC
+!endif
 !if $(CROSVM_FIRMWARE) == TRUE && $(GZVM_LPI) == TRUE
   GCC:*_*_AARCH64_CC_FLAGS = -DGZVM_CROSVM_LPI
 !endif

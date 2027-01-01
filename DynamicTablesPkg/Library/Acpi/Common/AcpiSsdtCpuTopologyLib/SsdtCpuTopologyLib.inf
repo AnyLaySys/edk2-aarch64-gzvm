@@ -45,3 +45,10 @@
   BaseLib
   CmObjHelperLib
   MetadataHandlerLib
+
+[LibraryClasses.AARCH64]
+  FdtLib
+  HobLib
+
+[Guids.AARCH64]
+  gFdtHobGuid

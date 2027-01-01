@@ -3691,11 +3691,21 @@ AmlCreateCpcNode (
     goto error_handler;
   }
 
-  Status = AmlAddRegisterOrIntegerToPackage (
-             &CpcInfo->CounterWraparoundTimeBuffer,
-             CpcInfo->CounterWraparoundTimeInteger,
-             CpcPackage
-             );
+#ifdef GZVM_CPPC
+  // FxPPM 26100.9278 requires a register buffer at _CPC[12], even
+  // when the 64-bit counters have no representable wrap interval.
+  if ((CpcInfo->Revision == 3) && (CpcInfo->CounterWraparoundTimeInteger == 0)) {
+    Status = AmlAddRegisterToPackage (&CpcInfo->CounterWraparoundTimeBuffer, CpcPackage);
+  } else
+#endif
+  {
+    Status = AmlAddRegisterOrIntegerToPackage (
+               &CpcInfo->CounterWraparoundTimeBuffer,
+               CpcInfo->CounterWraparoundTimeInteger,
+               CpcPackage
+               );
+  }
+
   if (EFI_ERROR (Status)) {
     ASSERT_EFI_ERROR (Status);
     goto error_handler;
